@@ -64,6 +64,22 @@ pub fn get_manpage(topic: &str) -> Option<&'static str> {
                  starting /boot/kernel/kernel. Supports single-user (-s), verbose (-v),\n\
                  and interactive OK prompt.\n",
         ),
+        "thzpkg" | "pkg" => Some(
+            "THZPKG(8)               System Manager's Manual               THZPKG(8)\n\n\
+             NAME\n    thzpkg - THZ-BSD native .thzpkg package manager\n\n\
+             SYNOPSIS\n\
+                 thzpkg avail\n\
+                 thzpkg search <query>\n\
+                 thzpkg install <name|file.thzpkg>\n\
+                 thzpkg remove <name> [--force]\n\
+                 thzpkg list\n\
+                 thzpkg info <name>\n\
+                 thzpkg verify <name|file.thzpkg>\n\
+                 thzpkg pack <dir> <out.thzpkg> <name> <version>\n\n\
+             FILES\n\
+                 /var/db/thzpkg/      Installed package metadata database\n\
+                 /var/cache/thzpkg/   Local .thzpkg package repository & cache\n",
+        ),
         _ => None,
     }
 }

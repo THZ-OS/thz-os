@@ -22,6 +22,7 @@ interface ThzWasmExports {
   vm_snapshot_export(): number;
   vm_snapshot_ptr(): number;
   vm_snapshot_import(ptr: number, len: number): number;
+  vm_upload_file(pathPtr: number, pathLen: number, dataPtr: number, dataLen: number): number;
 }
 
 const canvas = document.getElementById("fb-canvas") as HTMLCanvasElement;
@@ -278,6 +279,29 @@ async function boot() {
   document.getElementById("btn-clear-vfs")!.addEventListener("click", async () => {
     await clearVfsSnapshot();
     telemetryEl.textContent = "Saved VFS snapshot cleared";
+    canvas.focus();
+  });
+
+  const pkgInput = document.getElementById("pkg-file-input") as HTMLInputElement;
+  document.getElementById("btn-upload-pkg")!.addEventListener("click", () => {
+    pkgInput.click();
+  });
+  pkgInput.addEventListener("change", async () => {
+    const file = pkgInput.files?.[0];
+    pkgInput.value = "";
+    if (!file) return;
+    const data = new Uint8Array(await file.arrayBuffer());
+    const vfsPath = encoder.encode(`/var/cache/thzpkg/${file.name}`);
+    const pPath = wasm.vm_alloc(vfsPath.length);
+    const pData = wasm.vm_alloc(data.length);
+    new Uint8Array(wasm.memory.buffer, pPath, vfsPath.length).set(vfsPath);
+    new Uint8Array(wasm.memory.buffer, pData, data.length).set(data);
+    const ok = wasm.vm_upload_file(pPath, vfsPath.length, pData, data.length);
+    wasm.vm_free(pPath, vfsPath.length);
+    wasm.vm_free(pData, data.length);
+    telemetryEl.textContent = ok
+      ? `Uploaded ${file.name} -> /var/cache/thzpkg/`
+      : `Upload failed (boot OS first)`;
     canvas.focus();
   });
 

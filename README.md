@@ -44,9 +44,23 @@ pnpm install
 pnpm dev
 ```
 
-## Roadmap — Phase 2: `.thzpkg` Package Manager
+## `.thzpkg` Package Manager
 
-The VFS already seeds `/var/db/thzpkg` and `/etc/thzpkg.conf` for Phase 2, which will introduce signed/checksummed `.thzpkg` archives (`thzpkg add`, `thzpkg remove`, `thzpkg info`).
+THZ-BSD includes a native compressed, CRC32-verified `.thzpkg` package manager (`thzpkg`):
+
+```sh
+thzpkg avail                # List packages in /var/cache/thzpkg
+thzpkg install sysaudit     # Installs sysaudit + auto-resolves bsd-fetch
+sysaudit                    # Run installed command directly from $PATH
+thzpkg list                 # List installed packages
+thzpkg remove sysaudit      # Remove package (checks reverse dependencies)
+```
+
+Create `.thzpkg` packages on the host with `thz-pkgbuild`:
+
+```powershell
+cargo run -p thz-pkgbuild -- pack --dir ./my-pkg --out my-pkg-1.0.0.thzpkg --name my-pkg --version 1.0.0
+```
 
 ## License
 

@@ -186,7 +186,32 @@ impl ShellSession {
                     Err(e) => (1, String::new(), format!("sh: {}: {}\n", argv[1], e), None),
                 }
             } else {
-                run_utility(&argv[0], &argv[1..], &stage_stdin, kernel, self)
+                let (c, out, err, a) = run_utility(&argv[0], &argv[1..], &stage_stdin, kernel, self);
+                if c == 127 {
+                    if let Some(script_path) = self.resolve_executable(&argv[0], kernel) {
+                        if let Ok(bytes) = kernel.vfs.read_file(&script_path) {
+                            let script = String::from_utf8_lossy(&bytes).to_string();
+                            let prev_at = self.env.get("@").cloned();
+                            self.env.insert("@".into(), argv[1..].join(" "));
+                            for (idx, a_val) in argv[1..].iter().enumerate() {
+                                self.env.insert(format!("{}", idx + 1), a_val.clone());
+                            }
+                            let r = self.execute_script(&script, kernel);
+                            if let Some(p) = prev_at {
+                                self.env.insert("@".into(), p);
+                            } else {
+                                self.env.remove("@");
+                            }
+                            (r.exit_code, r.output, String::new(), r.action)
+                        } else {
+                            (c, out, err, a)
+                        }
+                    } else {
+                        (c, out, err, a)
+                    }
+                } else {
+                    (c, out, err, a)
+                }
             };
 
             exit_code = code;
@@ -227,6 +252,35 @@ impl ShellSession {
             output: final_out,
             action,
         }
+    }
+
+    fn resolve_executable(&self, cmd: &str, kernel: &Kernel) -> Option<String> {
+        if cmd.contains('/') {
+            let abs = Vfs::normalize_path(&self.cwd, cmd);
+            if let Ok(st) = kernel.vfs.stat(&abs) {
+                if st.kind == thz_kernel::NodeKind::File {
+                    return Some(abs);
+                }
+            }
+            return None;
+        }
+        let path_var = self
+            .env
+            .get("PATH")
+            .map(|s| s.as_str())
+            .unwrap_or("/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/bin");
+        for dir in path_var.split(':') {
+            if dir.is_empty() {
+                continue;
+            }
+            let cand = format!("{}/{}", dir.trim_end_matches('/'), cmd);
+            if let Ok(st) = kernel.vfs.stat(&cand) {
+                if st.kind == thz_kernel::NodeKind::File {
+                    return Some(cand);
+                }
+            }
+        }
+        None
     }
 }
 

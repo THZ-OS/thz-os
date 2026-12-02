@@ -507,6 +507,36 @@ pub extern "C" fn vm_snapshot_import(ptr: *const u8, len: usize) -> u32 {
     .unwrap_or(0)
 }
 
+#[no_mangle]
+pub extern "C" fn vm_upload_file(
+    path_ptr: *const u8,
+    path_len: usize,
+    data_ptr: *const u8,
+    data_len: usize,
+) -> u32 {
+    if path_ptr.is_null() || path_len == 0 || data_ptr.is_null() {
+        return 0;
+    }
+    let path_slice = unsafe { core::slice::from_raw_parts(path_ptr, path_len) };
+    let data_slice = unsafe { core::slice::from_raw_parts(data_ptr, data_len) };
+    let Ok(path) = core::str::from_utf8(path_slice) else {
+        return 0;
+    };
+    with_vm(|vm| {
+        if let Some(ref mut k) = vm.kernel {
+            let ts = k.epoch_secs() * 1000;
+            if let Some(pos) = path.rfind('/') {
+                let parent = if pos == 0 { "/" } else { &path[..pos] };
+                let _ = k.vfs.mkdir_p(parent, 0o755, ts);
+            }
+            u32::from(k.vfs.write_file(path, data_slice, 0o644, ts).is_ok())
+        } else {
+            0
+        }
+    })
+    .unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

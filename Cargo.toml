@@ -8,6 +8,8 @@ members = [
     "crates/thz-userland",
     "crates/thz-wasm",
     "crates/thz-mkimage",
+    "crates/thz-pkg",
+    "crates/thz-pkgbuild",
 ]
 exclude = [
     "crates/thz-uefi",

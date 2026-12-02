@@ -1,5 +1,6 @@
 //! `/sbin/init`: runs `/etc/rc`, spawns core BSD daemons and virtual terminals.
 
+use alloc::format;
 use alloc::string::{String, ToString};
 use thz_kernel::Kernel;
 
@@ -8,6 +9,13 @@ use crate::shell::ShellSession;
 pub fn run_init(kernel: &mut Kernel) {
     let single_user = kernel.boot_info.single_user;
     kernel.log_dmesg("init: THZ-BSD /sbin/init started (PID 1)");
+    let ts = kernel.epoch_secs() * 1000;
+    let seeded = thz_pkg::seed_builtin_repo(&mut kernel.vfs, ts);
+    kernel.log_dmesg(&format!(
+        "thzpkg: seeded {} packages in {}",
+        seeded,
+        thz_pkg::PKG_CACHE_DIR
+    ));
 
     if single_user {
         kernel.vts[0].write_str("\x1b[1;33mTHZ-BSD Single-User Mode\x1b[0m\n");
