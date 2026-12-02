@@ -44,7 +44,15 @@ impl Kernel {
         let procs = ProcessTable::new();
         sysctl.set_kernel("kern.nproc", &procs.count().to_string());
         sysctl.set_kernel("kern.boottime", &format!("{}", boot_info.epoch_ms / 1000));
+        let caps = thz_arch::CpuArch::from_name(&boot_info.arch).capabilities();
         sysctl.set_kernel("hw.machine", &boot_info.arch);
+        sysctl.set_kernel("hw.arch_tier", caps.name);
+        sysctl.set_kernel("hw.word_bits", &format!("{}", caps.word_bits));
+        sysctl.set_kernel("hw.min_ram_kb", &format!("{}", caps.min_ram_kb));
+        sysctl.set_kernel(
+            "hw.legacy_compat",
+            "i386,i486,i586,i686,amd64,arm32,arm64,wasm32",
+        );
         sysctl.set_kernel(
             "hw.model",
             &format!("THZ-BSD {} Processor ({})", boot_info.arch, boot_info.platform),

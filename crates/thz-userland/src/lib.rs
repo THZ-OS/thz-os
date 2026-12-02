@@ -57,4 +57,25 @@ mod tests {
         assert_eq!(sh.execute_line("thzpkg remove sysaudit", &mut k).exit_code, 0);
         assert_eq!(sh.execute_line("thzpkg remove bsd-fetch", &mut k).exit_code, 0);
     }
+
+    #[test]
+    fn foreign_pkg_wine_and_wm_switch() {
+        let mut k = Kernel::boot(BootInfo::default(), 1000.0);
+        run_init(&mut k);
+        let mut sh = ShellSession::new();
+
+        // Install .deb, .rpm, and Slackware .tar packages via thzpkg
+        assert_eq!(sh.execute_line("thzpkg install hello-deb", &mut k).exit_code, 0);
+        assert_eq!(sh.execute_line("thzpkg install hello-rpm", &mut k).exit_code, 0);
+        assert_eq!(sh.execute_line("thzpkg install hello-slack", &mut k).exit_code, 0);
+
+        let w = sh.execute_line("wine /home/root/.wine/drive_c/windows/system32/hello.exe", &mut k);
+        assert_eq!(w.exit_code, 0);
+        assert!(w.output.contains("KERNEL32.dll"));
+        assert!(w.output.contains("THZ-BSD Wine"));
+
+        let wm = sh.execute_line("thz-wm i3", &mut k);
+        assert_eq!(wm.exit_code, 0);
+        assert_eq!(k.vfs.read_file("/etc/thz-wm.conf").unwrap(), b"i3\n");
+    }
 }

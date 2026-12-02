@@ -80,6 +80,14 @@ pub fn get_manpage(topic: &str) -> Option<&'static str> {
                  /var/db/thzpkg/      Installed package metadata database\n\
                  /var/cache/thzpkg/   Local .thzpkg package repository & cache\n",
         ),
+        "wine" | "winecfg" => Some(
+            "WINE(1)                 General Commands Manual                 WINE(1)\n\n\
+             NAME\n    wine - THZ-BSD Win32 PE32/PE32+ compatibility layer\n\n\
+             SYNOPSIS\n    wine <program.exe> | wine --info <program.exe> | winecfg\n\n\
+             DESCRIPTION\n\
+                 Parses DOS MZ / PE32 / PE32+ headers, sections, and Win32 DLL\n\
+                 import tables under /home/root/.wine/drive_c/.\n",
+        ),
         _ => None,
     }
 }

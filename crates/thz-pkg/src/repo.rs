@@ -116,5 +116,36 @@ pub fn seed_builtin_repo(vfs: &mut Vfs, now_ms: u64) -> usize {
             count += 1;
         }
     }
+
+    // Seed 3 foreign-format sample packages (.deb, .rpm, Slackware .tar)
+    let deb_bytes = crate::foreign::encode_sample_deb(
+        "hello-deb",
+        "1.0.0",
+        "Debian .deb sample package",
+        &[("/usr/local/bin/hello-deb", 0o755, b"#!/bin/sh\necho \"Hello from Debian .deb on THZ-BSD!\"\n")],
+    );
+    if vfs.write_file(&format!("{}/hello-deb_1.0.0_noarch.deb", PKG_CACHE_DIR), &deb_bytes, 0o644, now_ms).is_ok() {
+        count += 1;
+    }
+
+    let rpm_bytes = crate::foreign::encode_sample_rpm(
+        "hello-rpm",
+        "1.0.0",
+        "RPM .rpm sample package",
+        &[("/usr/local/bin/hello-rpm", 0o755, b"#!/bin/sh\necho \"Hello from RPM .rpm on THZ-BSD!\"\n")],
+    );
+    if vfs.write_file(&format!("{}/hello-rpm-1.0.0.noarch.rpm", PKG_CACHE_DIR), &rpm_bytes, 0o644, now_ms).is_ok() {
+        count += 1;
+    }
+
+    let slack_bytes = crate::foreign::encode_sample_slack_tar(
+        "hello-slack",
+        "Slackware .tar sample package",
+        &[("/usr/local/bin/hello-slack", 0o755, b"#!/bin/sh\necho \"Hello from Slackware package on THZ-BSD!\"\n")],
+    );
+    if vfs.write_file(&format!("{}/hello-slack-1.0.0-noarch-1.tar", PKG_CACHE_DIR), &slack_bytes, 0o644, now_ms).is_ok() {
+        count += 1;
+    }
+
     count
 }

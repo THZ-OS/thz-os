@@ -639,13 +639,45 @@ pub fn run_utility(
         "reboot" => (0, "Rebooting THZ-BSD...\n".into(), String::new(), Some(ShellAction::Reboot)),
         "halt" | "poweroff" => (0, "Halting system.\n".into(), String::new(), Some(ShellAction::Halt)),
         "thzpkg" | "pkg" => run_thzpkg(args, kernel, session),
+        "wine" => run_wine(args, kernel, session),
+        "winecfg" => {
+            let cfg = kernel
+                .vfs
+                .read_file("/home/root/.wine/wine.conf")
+                .map(|b| String::from_utf8_lossy(&b).to_string())
+                .unwrap_or_else(|_| "WINEPREFIX=/home/root/.wine (not initialized)\n".into());
+            (0, cfg, String::new(), None)
+        }
+        "thz-wm" => {
+            let arg = args.first().map(|s| s.as_str()).unwrap_or("status");
+            match arg {
+                "openbox" | "i3" | "fluxbox" => {
+                    let _ = kernel.vfs.write_file(
+                        "/etc/thz-wm.conf",
+                        format!("{}\n", arg).as_bytes(),
+                        0o644,
+                        ts,
+                    );
+                    (0, format!("Switched Wayland WM profile to '{}'\n", arg), String::new(), None)
+                }
+                _ => {
+                    let cur = kernel
+                        .vfs
+                        .read_file("/etc/thz-wm.conf")
+                        .map(|b| String::from_utf8_lossy(&b).trim().to_string())
+                        .unwrap_or_else(|_| "openbox".into());
+                    (0, format!("Active WM: {} (available: openbox, i3, fluxbox)\n", cur), String::new(), None)
+                }
+            }
+        }
         "help" => {
             let out = "THZ-BSD /bin/sh built-in & userland utilities:\n\
                        Files:    ls cd pwd cat echo mkdir rmdir rm cp mv touch stat chmod ln find tree grep head tail wc sort uniq df mount\n\
                        System:   uname sysctl dmesg ps top vmstat free kill uptime date id whoami hostname env export unset clear history\n\
-                       Packages: thzpkg [avail|search|install|remove|list|info|verify|pack]\n\
-                       Docs:     man [thz-bsd|sh|sysctl|wayland|hier|vt|loader|thzpkg]\n\
-                       Desktop:  startwayland | reboot | halt\n";
+                       Packages: thzpkg [avail|search|install|convert|remove|list|info|verify|pack]\n\
+                       Win32:    wine [--info] <file.exe> | winecfg\n\
+                       Desktop:  thz-wm [openbox|i3|fluxbox|status] | startwayland | reboot | halt\n\
+                       Docs:     man [thz-bsd|sh|sysctl|wayland|hier|vt|loader|thzpkg|wine]\n";
             (0, out.into(), String::new(), None)
         }
         _ => (127, String::new(), format!("{}: command not found\n", cmd), None),
@@ -745,7 +777,7 @@ fn run_thzpkg(
             let Some(target) = args.get(1) else {
                 return (1, String::new(), "usage: thzpkg install <name|file.thzpkg>\n".into(), None);
             };
-            let resolved = if target.ends_with(".thzpkg") {
+            let resolved = if thz_pkg::is_pkg_filename(target) {
                 Vfs::normalize_path(&session.cwd, target)
             } else {
                 target.clone()
@@ -793,13 +825,13 @@ fn run_thzpkg(
             let Some(target) = args.get(1) else {
                 return (1, String::new(), "usage: thzpkg verify <name|file.thzpkg>\n".into(), None);
             };
-            if target.ends_with(".thzpkg") {
+            if thz_pkg::is_pkg_filename(target) {
                 let abs = Vfs::normalize_path(&session.cwd, target);
                 match kernel.vfs.read_file(&abs) {
-                    Ok(bytes) => match thz_pkg::ThzPkg::decode(&bytes) {
+                    Ok(bytes) => match thz_pkg::decode_any(&bytes, target) {
                         Ok(pkg) => (
                             0,
-                            format!("OK: {} (CRC32 valid, {} file(s))\n", pkg.summary_line(), pkg.files.len()),
+                            format!("OK: {} (valid, {} file(s))\n", pkg.summary_line(), pkg.files.len()),
                             String::new(),
                             None,
                         ),
@@ -847,19 +879,79 @@ fn run_thzpkg(
                 Err(e) => (1, String::new(), format!("thzpkg pack: {}\n", e), None),
             }
         }
+        "convert" => {
+            if args.len() < 3 {
+                return (
+                    1,
+                    String::new(),
+                    "usage: thzpkg convert <in.deb|rpm|tar> <out.thzpkg>\n".into(),
+                    None,
+                );
+            }
+            let src = Vfs::normalize_path(&session.cwd, &args[1]);
+            let dst = Vfs::normalize_path(&session.cwd, &args[2]);
+            match kernel.vfs.read_file(&src) {
+                Ok(bytes) => match thz_pkg::convert_to_thzpkg(&bytes, &src) {
+                    Ok(out_bytes) => match kernel.vfs.write_file(&dst, &out_bytes, 0o644, ts) {
+                        Ok(_) => (
+                            0,
+                            format!("Converted {} -> {} ({} bytes)\n", src, dst, out_bytes.len()),
+                            String::new(),
+                            None,
+                        ),
+                        Err(e) => (1, String::new(), format!("thzpkg convert: {}\n", e), None),
+                    },
+                    Err(e) => (1, String::new(), format!("thzpkg convert: {}\n", e), None),
+                },
+                Err(e) => (1, String::new(), format!("thzpkg convert: {}\n", e), None),
+            }
+        }
         _ => {
             let help = "THZ-BSD Package Manager (thzpkg)\n\
                         Commands:\n\
-                          thzpkg avail                      List available packages in /var/cache/thzpkg\n\
-                          thzpkg search <query>             Search available packages\n\
-                          thzpkg install <name|file>        Install package + dependencies\n\
-                          thzpkg remove <name> [--force]    Remove installed package\n\
-                          thzpkg list                       List installed packages\n\
-                          thzpkg info <name>                Show installed package details\n\
-                          thzpkg verify <name|file>         Verify CRC32 / installed files\n\
-                          thzpkg pack <dir> <out> <n> <v>   Create .thzpkg archive from VFS dir\n";
+                          thzpkg avail                        List packages (.thzpkg/.deb/.rpm/.tar)\n\
+                          thzpkg search <query>               Search available packages\n\
+                          thzpkg install <name|file>          Install package + dependencies\n\
+                          thzpkg convert <in> <out.thzpkg>    Convert .deb/.rpm/.tar to .thzpkg\n\
+                          thzpkg remove <name> [--force]      Remove installed package\n\
+                          thzpkg list                         List installed packages\n\
+                          thzpkg info <name>                  Show installed package details\n\
+                          thzpkg verify <name|file>           Verify archive or installed files\n\
+                          thzpkg pack <dir> <out> <n> <v>     Create .thzpkg archive from VFS dir\n";
             (0, help.into(), String::new(), None)
         }
+    }
+}
+
+fn run_wine(
+    args: &[String],
+    kernel: &Kernel,
+    session: &ShellSession,
+) -> (i32, String, String, Option<ShellAction>) {
+    let info_only = args.first().map(|s| s.as_str()) == Some("--info");
+    let target = if info_only { args.get(1) } else { args.first() };
+    let Some(exe) = target else {
+        return (
+            1,
+            String::new(),
+            "usage: wine [--info] <program.exe>\nTry: wine /home/root/.wine/drive_c/windows/system32/hello.exe\n".into(),
+            None,
+        );
+    };
+    let abs = Vfs::normalize_path(&session.cwd, exe);
+    match kernel.vfs.read_file(&abs) {
+        Ok(bytes) => {
+            let res = if info_only {
+                thz_win32::inspect_pe(&bytes)
+            } else {
+                thz_win32::run_pe(&abs, &bytes)
+            };
+            match res {
+                Ok(out) => (0, out, String::new(), None),
+                Err(e) => (1, String::new(), format!("wine: {}: {}\n", exe, e), None),
+            }
+        }
+        Err(e) => (1, String::new(), format!("wine: {}: {}\n", exe, e), None),
     }
 }
 

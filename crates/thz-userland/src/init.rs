@@ -16,6 +16,8 @@ pub fn run_init(kernel: &mut Kernel) {
         seeded,
         thz_pkg::PKG_CACHE_DIR
     ));
+    thz_win32::init_wine_prefix(&mut kernel.vfs, ts);
+    kernel.log_dmesg("wine0: initialized Win32 prefix at /home/root/.wine");
 
     if single_user {
         kernel.vts[0].write_str("\x1b[1;33mTHZ-BSD Single-User Mode\x1b[0m\n");

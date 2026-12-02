@@ -105,8 +105,23 @@ fn main() {
         "verify" => {
             let path = args.get(2).expect("usage: thz-pkgbuild verify <file.thzpkg>");
             let bytes = fs::read(path).expect("failed to read file");
-            match ThzPkg::decode(&bytes) {
-                Ok(pkg) => println!("OK: {} (CRC32 valid, {} files)", pkg.summary_line(), pkg.files.len()),
+            match thz_pkg::decode_any(&bytes, path) {
+                Ok(pkg) => println!("OK: {} (valid, {} files)", pkg.summary_line(), pkg.files.len()),
+                Err(e) => {
+                    eprintln!("FAILED: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "convert" => {
+            let src = args.get(2).expect("usage: thz-pkgbuild convert <in.deb|rpm|tar> <out.thzpkg>");
+            let dst = args.get(3).expect("usage: thz-pkgbuild convert <in.deb|rpm|tar> <out.thzpkg>");
+            let bytes = fs::read(src).expect("failed to read source package");
+            match thz_pkg::convert_to_thzpkg(&bytes, src) {
+                Ok(out_bytes) => {
+                    fs::write(dst, &out_bytes).expect("failed to write output .thzpkg");
+                    println!("Converted {} -> {} ({} bytes)", src, dst, out_bytes.len());
+                }
                 Err(e) => {
                     eprintln!("FAILED: {}", e);
                     std::process::exit(1);
@@ -118,8 +133,9 @@ fn main() {
                 "thz-pkgbuild — THZ-BSD .thzpkg archive tool\n\
                  Usage:\n\
                    thz-pkgbuild pack --dir <src> --out <out.thzpkg> --name <n> --version <v> [--desc <d>] [--depends <a,b>]\n\
+                   thz-pkgbuild convert <in.deb|rpm|tar> <out.thzpkg>\n\
                    thz-pkgbuild inspect <file.thzpkg>\n\
-                   thz-pkgbuild verify <file.thzpkg>"
+                   thz-pkgbuild verify <file>"
             );
         }
     }

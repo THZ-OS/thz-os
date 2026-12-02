@@ -18,6 +18,40 @@ use crate::protocol::{ObjectId, WlDisplay, WlRegistry, WlSeat, WlSurface, XdgTop
 pub const PANEL_H: i32 = 30;
 pub const TITLEBAR_H: i32 = 28;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WmProfile {
+    Openbox,
+    I3,
+    Fluxbox,
+}
+
+impl WmProfile {
+    pub fn name(self) -> &'static str {
+        match self {
+            WmProfile::Openbox => "Openbox",
+            WmProfile::I3 => "i3",
+            WmProfile::Fluxbox => "Fluxbox",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            WmProfile::Openbox => WmProfile::I3,
+            WmProfile::I3 => WmProfile::Fluxbox,
+            WmProfile::Fluxbox => WmProfile::Openbox,
+        }
+    }
+
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "openbox" | "labwc" => Some(WmProfile::Openbox),
+            "i3" | "i3wm" | "sway" => Some(WmProfile::I3),
+            "fluxbox" => Some(WmProfile::Fluxbox),
+            _ => None,
+        }
+    }
+}
+
 pub struct ManagedWindow {
     pub pid: u32,
     pub surface: WlSurface,
@@ -42,11 +76,13 @@ pub struct WaylandCompositor {
     pub next_obj_id: ObjectId,
     drag_mode: DragMode,
     prev_buttons: u32,
+    pub wm_profile: WmProfile,
     pub pending_action: Option<ClientAction>,
 }
 
 impl WaylandCompositor {
     pub fn new(kernel: &mut Kernel) -> Self {
+        let _ = kernel.vfs.write_file("/etc/thz-wm.conf", b"openbox\n", 0o644, kernel.epoch_secs() * 1000);
         let mut comp = Self {
             display: WlDisplay { id: 1 },
             registry: WlRegistry::default(),
@@ -62,6 +98,7 @@ impl WaylandCompositor {
             next_obj_id: 10,
             drag_mode: DragMode::None,
             prev_buttons: 0,
+            wm_profile: WmProfile::Openbox,
             pending_action: None,
         };
         // Launch default desktop apps: Terminal + System Monitor
@@ -269,13 +306,18 @@ impl WaylandCompositor {
             return;
         }
 
-        // Panel bar clicks
-        if self.seat.pointer_y < PANEL_H {
+        // Panel bar clicks (top in Openbox/i3, bottom in Fluxbox)
+        let panel_y = if self.wm_profile == WmProfile::Fluxbox {
+            kernel.fb.height as i32 - PANEL_H
+        } else {
+            0
+        };
+        if self.seat.pointer_y >= panel_y && self.seat.pointer_y < panel_y + PANEL_H {
             if self.seat.pointer_x < 104 {
                 self.launcher_open = !self.launcher_open;
                 return;
             }
-            // Workspace buttons at x: 112..240 (30px each)
+            // Workspace buttons at x: 112..232 (30px each)
             if (112..232).contains(&self.seat.pointer_x) {
                 let ws = ((self.seat.pointer_x - 112) / 30) as usize;
                 if ws < 4 {
@@ -284,7 +326,18 @@ impl WaylandCompositor {
                 }
                 return;
             }
-            // VT1..VT4 quick switch on panel right (optional)
+            // WM profile switcher button at x: 240..368
+            if (240..368).contains(&self.seat.pointer_x) {
+                self.wm_profile = self.wm_profile.next();
+                let ts = kernel.epoch_secs() * 1000;
+                let _ = kernel.vfs.write_file(
+                    "/etc/thz-wm.conf",
+                    format!("{}\n", self.wm_profile.name().to_ascii_lowercase()).as_bytes(),
+                    0o644,
+                    ts,
+                );
+                return;
+            }
             self.launcher_open = false;
             return;
         }
@@ -413,18 +466,57 @@ impl WaylandCompositor {
     }
 
     pub fn render(&mut self, kernel: &mut Kernel, now_ms: f64) {
+        // Sync WM profile from /etc/thz-wm.conf if changed via `thz-wm` CLI
+        if let Ok(bytes) = kernel.vfs.read_file("/etc/thz-wm.conf") {
+            if let Ok(s) = core::str::from_utf8(&bytes) {
+                if let Some(p) = WmProfile::from_str(s) {
+                    self.wm_profile = p;
+                }
+            }
+        }
+
         // Desktop wallpaper (clean BSD dark slate gradient)
         let w = kernel.fb.width as i32;
         let h = kernel.fb.height as i32;
         kernel.fb.fill_rect(0, 0, w, h, Color::rgb(18, 25, 38));
         kernel.fb.fill_rect(0, h / 2, w, h - h / 2, Color::rgb(14, 20, 31));
         kernel.fb.draw_text(
-            w - 230,
-            h - 26,
-            "THZ-BSD 1.0 • Wayland wl_shm",
+            w - 280,
+            h - 52,
+            &format!("THZ-BSD 1.0 • Wayland ({})", self.wm_profile.name()),
             Color::rgb(68, 86, 114),
             None,
         );
+
+        // Automatic tiling layout in i3 mode
+        if self.wm_profile == WmProfile::I3 {
+            let visible_indices: Vec<usize> = self
+                .windows
+                .iter()
+                .enumerate()
+                .filter(|(_, win)| win.toplevel.workspace == self.active_workspace && !win.toplevel.minimized)
+                .map(|(i, _)| i)
+                .collect();
+            let count = visible_indices.len();
+            if count > 0 {
+                let usable_y = PANEL_H + 4;
+                let usable_h = (h - PANEL_H - 8).max(160);
+                let gap = 6;
+                let tile_w = ((w - gap * (count as i32 + 1)) / count as i32).max(240) as u32;
+                let tile_h = (usable_h - TITLEBAR_H).max(120) as u32;
+                for (slot, win_idx) in visible_indices.into_iter().enumerate() {
+                    let tx = gap + (slot as i32) * (tile_w as i32 + gap);
+                    let win = &mut self.windows[win_idx];
+                    win.surface.x = tx;
+                    win.surface.y = usable_y;
+                    if win.surface.width != tile_w || win.surface.height != tile_h {
+                        win.surface.width = tile_w;
+                        win.surface.height = tile_h;
+                        win.surface.committed_pool.resize(tile_w, tile_h);
+                    }
+                }
+            }
+        }
 
         // Render & composite windows on active workspace
         for win in &mut self.windows {
@@ -489,13 +581,18 @@ impl WaylandCompositor {
                 .fill_rect(sx + sw - 8, sy + TITLEBAR_H + sh - 8, 6, 6, Color::rgb(110, 130, 160));
         }
 
-        // Top BSD Panel
-        kernel.fb.fill_rect(0, 0, w, PANEL_H, Color::rgb(24, 30, 42));
-        kernel.fb.fill_rect(0, PANEL_H - 1, w, 1, Color::rgb(52, 66, 90));
+        // BSD Panel (top in Openbox/i3, bottom in Fluxbox)
+        let panel_y = if self.wm_profile == WmProfile::Fluxbox {
+            h - PANEL_H
+        } else {
+            0
+        };
+        kernel.fb.fill_rect(0, panel_y, w, PANEL_H, Color::rgb(24, 30, 42));
+        kernel.fb.fill_rect(0, panel_y + PANEL_H - 1, w, 1, Color::rgb(52, 66, 90));
 
         // Launcher button
-        kernel.fb.fill_rect(6, 4, 96, 22, Color::rgb(168, 48, 56));
-        kernel.fb.draw_text(14, 7, "THZ-BSD", Color::rgb(252, 244, 244), None);
+        kernel.fb.fill_rect(6, panel_y + 4, 96, 22, Color::rgb(168, 48, 56));
+        kernel.fb.draw_text(14, panel_y + 7, "THZ-BSD", Color::rgb(252, 244, 244), None);
 
         // Workspaces 1..4
         for ws in 0..4 {
@@ -505,9 +602,19 @@ impl WaylandCompositor {
             } else {
                 Color::rgb(36, 44, 58)
             };
-            kernel.fb.fill_rect(bx, 4, 26, 22, bg);
-            kernel.fb.draw_text(bx + 9, 7, &format!("{}", ws + 1), Color::rgb(235, 240, 248), None);
+            kernel.fb.fill_rect(bx, panel_y + 4, 26, 22, bg);
+            kernel.fb.draw_text(bx + 9, panel_y + 7, &format!("{}", ws + 1), Color::rgb(235, 240, 248), None);
         }
+
+        // WM Profile switcher button
+        kernel.fb.fill_rect(240, panel_y + 4, 128, 22, Color::rgb(44, 62, 86));
+        kernel.fb.draw_text(
+            248,
+            panel_y + 7,
+            &format!("WM: {}", self.wm_profile.name()),
+            Color::rgb(220, 232, 246),
+            None,
+        );
 
         // Right-side sysctl telemetry
         let used_kb = kernel.sysctl.get("vm.stats.used_kb").unwrap_or("0");
@@ -519,7 +626,7 @@ impl WaylandCompositor {
         );
         kernel
             .fb
-            .draw_text(w - (stats.len() as i32 * 8) - 12, 7, &stats, Color::rgb(176, 192, 214), None);
+            .draw_text(w - (stats.len() as i32 * 8) - 12, panel_y + 7, &stats, Color::rgb(176, 192, 214), None);
 
         // Launcher dropdown
         if self.launcher_open {

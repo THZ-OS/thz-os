@@ -8,3 +8,4 @@ license.workspace = true
 thz-abi = { path = "../thz-abi" }
 thz-kernel = { path = "../thz-kernel" }
 thz-pkg = { path = "../thz-pkg" }
+thz-win32 = { path = "../thz-win32" }

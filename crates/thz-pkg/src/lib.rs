@@ -3,14 +3,17 @@
 extern crate alloc;
 
 pub mod codec;
+pub mod foreign;
 pub mod format;
 pub mod manager;
 pub mod repo;
 
+pub use foreign::{decode_any, detect_format, is_pkg_filename, ForeignFormat};
 pub use format::{PkgError, PkgFile, PkgManifest, ThzPkg, MAGIC};
 pub use manager::{
-    info, install_bytes, install_from_repo, is_installed, list_available, list_installed,
-    pack_from_vfs, remove, search, verify_installed, InstalledPkg, PKG_CACHE_DIR, PKG_DB_DIR,
+    convert_to_thzpkg, info, install_bytes, install_from_repo, is_installed, list_available,
+    list_installed, pack_from_vfs, remove, search, verify_installed, InstalledPkg, PKG_CACHE_DIR,
+    PKG_DB_DIR,
 };
 pub use repo::seed_builtin_repo;
 
@@ -53,7 +56,7 @@ mod tests {
     fn repo_dependency_install_and_reverse_dep_removal() {
         let mut k = Kernel::boot(BootInfo::default(), 1000.0);
         let seeded = seed_builtin_repo(&mut k.vfs, 2000);
-        assert_eq!(seeded, 5);
+        assert_eq!(seeded, 8);
 
         // Installing sysaudit must auto-install bsd-fetch
         let installed = install_from_repo(&mut k.vfs, "sysaudit", 3000).unwrap();
@@ -106,5 +109,24 @@ mod tests {
             k.vfs.read_file("/usr/local/bin/custom").unwrap(),
             b"echo custom\n"
         );
+    }
+
+    #[test]
+    fn foreign_deb_rpm_slackware_install_and_convert() {
+        let mut k = Kernel::boot(BootInfo::default(), 1000.0);
+        seed_builtin_repo(&mut k.vfs, 2000);
+
+        for name in ["hello-deb", "hello-rpm", "hello-slack"] {
+            let inst = install_from_repo(&mut k.vfs, name, 3000).unwrap();
+            assert_eq!(inst.len(), 1);
+            assert!(is_installed(&k.vfs, name));
+        }
+        assert!(k.vfs.stat("/usr/local/bin/hello-deb").is_ok());
+        assert!(k.vfs.stat("/usr/local/bin/hello-rpm").is_ok());
+        assert!(k.vfs.stat("/usr/local/bin/hello-slack").is_ok());
+
+        let deb_raw = k.vfs.read_file("/var/cache/thzpkg/hello-deb_1.0.0_noarch.deb").unwrap();
+        let converted = convert_to_thzpkg(&deb_raw, "hello-deb.deb").unwrap();
+        assert_eq!(&converted[0..8], MAGIC);
     }
 }

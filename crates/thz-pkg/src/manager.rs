@@ -6,6 +6,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use thz_kernel::{NodeKind, Vfs};
 
+use crate::foreign::{decode_any, is_pkg_filename};
 use crate::format::{PkgError, PkgFile, PkgManifest, ThzPkg};
 
 pub const PKG_DB_DIR: &str = "/var/db/thzpkg";
@@ -18,9 +19,14 @@ pub struct InstalledPkg {
 }
 
 pub fn install_bytes(vfs: &mut Vfs, bytes: &[u8], now_ms: u64) -> Result<InstalledPkg, PkgError> {
-    let pkg = ThzPkg::decode(bytes)?;
+    let pkg = decode_any(bytes, "")?;
     let mut visiting = Vec::new();
     install_decoded(vfs, pkg, now_ms, &mut visiting)
+}
+
+pub fn convert_to_thzpkg(bytes: &[u8], filename_hint: &str) -> Result<Vec<u8>, PkgError> {
+    let pkg = decode_any(bytes, filename_hint)?;
+    Ok(pkg.encode())
 }
 
 pub fn install_from_repo(
@@ -41,14 +47,17 @@ fn install_recursive(
     visiting: &mut Vec<String>,
     installed_now: &mut Vec<InstalledPkg>,
 ) -> Result<(), PkgError> {
-    let bytes = if name_or_path.ends_with(".thzpkg") && vfs.stat(name_or_path).is_ok() {
-        vfs.read_file(name_or_path)
-            .map_err(|e| PkgError::VfsError(format!("{}", e)))?
+    let (bytes, hint) = if is_pkg_filename(name_or_path) && vfs.stat(name_or_path).is_ok() {
+        (
+            vfs.read_file(name_or_path)
+                .map_err(|e| PkgError::VfsError(format!("{}", e)))?,
+            name_or_path.to_string(),
+        )
     } else {
         find_repo_archive(vfs, name_or_path)?
     };
 
-    let pkg = ThzPkg::decode(&bytes)?;
+    let pkg = decode_any(&bytes, &hint)?;
     let pkg_name = pkg.manifest.name.clone();
     if is_installed(vfs, &pkg_name) {
         return Err(PkgError::AlreadyInstalled(pkg_name));
@@ -179,10 +188,10 @@ pub fn list_available(vfs: &Vfs) -> Vec<(String, PkgManifest)> {
     let mut out = Vec::new();
     if let Ok(entries) = vfs.readdir(PKG_CACHE_DIR) {
         for e in entries {
-            if e.kind == NodeKind::File && e.name.ends_with(".thzpkg") {
+            if e.kind == NodeKind::File && is_pkg_filename(&e.name) {
                 let path = format!("{}/{}", PKG_CACHE_DIR, e.name);
                 if let Ok(bytes) = vfs.read_file(&path) {
-                    if let Ok(pkg) = ThzPkg::decode(&bytes) {
+                    if let Ok(pkg) = decode_any(&bytes, &e.name) {
                         out.push((e.name, pkg.manifest));
                     }
                 }
@@ -262,15 +271,15 @@ fn collect_dir_files(
     Ok(())
 }
 
-fn find_repo_archive(vfs: &Vfs, name: &str) -> Result<Vec<u8>, PkgError> {
+fn find_repo_archive(vfs: &Vfs, name: &str) -> Result<(Vec<u8>, String), PkgError> {
     if let Ok(entries) = vfs.readdir(PKG_CACHE_DIR) {
         for e in entries {
-            if e.kind == NodeKind::File && e.name.ends_with(".thzpkg") {
+            if e.kind == NodeKind::File && is_pkg_filename(&e.name) {
                 let path = format!("{}/{}", PKG_CACHE_DIR, e.name);
                 if let Ok(bytes) = vfs.read_file(&path) {
-                    if let Ok(pkg) = ThzPkg::decode(&bytes) {
+                    if let Ok(pkg) = decode_any(&bytes, &e.name) {
                         if pkg.manifest.name == name {
-                            return Ok(bytes);
+                            return Ok((bytes, e.name));
                         }
                     }
                 }

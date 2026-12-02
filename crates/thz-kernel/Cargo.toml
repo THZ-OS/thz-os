@@ -6,3 +6,4 @@ license.workspace = true
 
 [dependencies]
 thz-abi = { path = "../thz-abi" }
+thz-arch = { path = "../thz-arch" }
