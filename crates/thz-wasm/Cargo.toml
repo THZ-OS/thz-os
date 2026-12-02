@@ -1,0 +1,15 @@
+[package]
+name = "thz-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+thz-abi = { path = "../thz-abi" }
+thz-boot = { path = "../thz-boot" }
+thz-kernel = { path = "../thz-kernel" }
+thz-userland = { path = "../thz-userland" }
+thz-wayland = { path = "../thz-wayland" }

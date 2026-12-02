@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>THZ-BSD — WebAssembly Operating System</title>
+  </head>
+  <body>
+    <div id="vmm-root">
+      <header id="vmm-bar">
+        <div class="vmm-group">
+          <span class="vmm-brand">THZ-BSD VMM</span>
+          <button id="btn-reboot" title="Reset VM">Reset</button>
+          <button id="btn-single" title="Boot Single-User Mode">Single-User</button>
+          <span class="vmm-sep"></span>
+          <button class="vt-btn" data-vt="0">VT1</button>
+          <button class="vt-btn" data-vt="1">VT2</button>
+          <button class="vt-btn" data-vt="2">VT3</button>
+          <button class="vt-btn active" data-vt="3">VT4 (Wayland)</button>
+        </div>
+        <div class="vmm-group">
+          <span id="vmm-telemetry">booting...</span>
+          <span class="vmm-sep"></span>
+          <button id="btn-serial">UART0</button>
+          <button id="btn-save-vfs">Save VFS</button>
+          <button id="btn-clear-vfs">Reset VFS</button>
+          <button id="btn-fullscreen">Fullscreen</button>
+        </div>
+      </header>
+
+      <main id="screen-wrap">
+        <canvas id="fb-canvas" tabindex="0"></canvas>
+      </main>
+
+      <aside id="serial-drawer" class="hidden">
+        <div class="serial-head">
+          <span>UART0 Serial Console (115200 8N1)</span>
+          <button id="btn-close-serial">Close</button>
+        </div>
+        <pre id="serial-output"></pre>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
