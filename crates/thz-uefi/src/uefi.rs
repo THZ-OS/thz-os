@@ -167,7 +167,7 @@ pub struct BootServices {
     pub wait_for_event: *mut c_void,
     pub signal_event: *mut c_void,
     pub close_event: *mut c_void,
-    pub check_event: *mut c_void,
+    pub check_event: extern "efiapi" fn(*mut c_void) -> Status,
     pub install_protocol_interface: *mut c_void,
     pub reinstall_protocol_interface: *mut c_void,
     pub uninstall_protocol_interface: *mut c_void,

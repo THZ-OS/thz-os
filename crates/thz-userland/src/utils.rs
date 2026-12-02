@@ -633,7 +633,7 @@ pub fn run_utility(
                 None => (1, String::new(), format!("No manual entry for {}\n", topic), None),
             }
         }
-        "startwayland" | "wayland" => {
+        "startx" | "startwayland" | "wayland" => {
             (0, "Switching to Wayland compositor on ttyv3 (VT4)...\n".into(), String::new(), Some(ShellAction::StartWayland))
         }
         "reboot" => (0, "Rebooting THZ-BSD...\n".into(), String::new(), Some(ShellAction::Reboot)),

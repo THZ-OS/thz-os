@@ -9,6 +9,8 @@ mod serial;
 mod uefi;
 
 use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
 use core::ffi::c_void;
 use core::panic::PanicInfo;
 use core::ptr;
@@ -43,6 +45,7 @@ fn panic(info: &PanicInfo) -> ! {
 unsafe fn blit_to_gop(
     fb: &Framebuffer,
     vram_base: *mut u32,
+    prev_vram: &mut [u32],
     gop_w: u32,
     gop_h: u32,
     stride: u32,
@@ -55,6 +58,7 @@ unsafe fn blit_to_gop(
     for y in 0..copy_h {
         let dst_row = vram_base.add(y * stride as usize);
         let src_row = fb.data.as_ptr().add(y * fb_w * 4);
+        let prev_row = &mut prev_vram[y * copy_w..(y + 1) * copy_w];
         for x in 0..copy_w {
             let s = src_row.add(x * 4);
             let r = *s;
@@ -65,14 +69,16 @@ unsafe fn blit_to_gop(
             } else {
                 ((b as u32) << 16) | ((g as u32) << 8) | (r as u32)
             };
-            dst_row.add(x).write_volatile(px);
+            if prev_row[x] != px {
+                prev_row[x] = px;
+                dst_row.add(x).write_volatile(px);
+            }
         }
     }
 }
 
 #[no_mangle]
 pub extern "efiapi" fn efi_main(_image_handle: Handle, st: *mut SystemTable) -> usize {
-    serial::init_com1();
     serial::write_str("\n[UEFI] THZ-BSD 1.0-RELEASE (amd64) starting efi_main...\n");
 
     let bs = unsafe { (*st).boot_services };
@@ -134,8 +140,11 @@ pub extern "efiapi" fn efi_main(_image_handle: Handle, st: *mut SystemTable) -> 
     let mut mouse_x = (fb_w / 2) as i32;
     let mut mouse_y = (fb_h / 2) as i32;
     let mut kbd_layout = KbdLayout::BrAbnt2;
+    let mut prev_vram = vec![0xFFFF_FFFFu32; (fb_w as usize) * (fb_h as usize)];
+    let mut last_render_ms = -1000.0f64;
 
     loop {
+        let mut had_input = false;
         if let Some(ref k) = kernel_opt {
             if let Ok(bytes) = k.vfs.read_file("/etc/kbdmap.conf") {
                 if let Ok(s) = core::str::from_utf8(&bytes) {
@@ -146,10 +155,14 @@ pub extern "efiapi" fn efi_main(_image_handle: Handle, st: *mut SystemTable) -> 
             }
         }
 
-        // 1. Poll UEFI keyboard
+        // 1. Pump & Poll UEFI keyboard
         let con_in = unsafe { (*st).con_in };
+        unsafe {
+            let _ = ((*bs).check_event)((*con_in).wait_for_key);
+        }
         let mut key = InputKey::default();
         while unsafe { ((*con_in).read_key_stroke)(con_in, &mut key) == EFI_SUCCESS } {
+            had_input = true;
             if let Some(ev) = translate_uefi_key(key, kbd_layout) {
                 if let Some(ref mut k) = kernel_opt {
                     match ev.keycode {
@@ -225,6 +238,7 @@ pub extern "efiapi" fn efi_main(_image_handle: Handle, st: *mut SystemTable) -> 
         if let Some(p_proto) = pointer {
             let mut pstate = SimplePointerState::default();
             if unsafe { ((*p_proto).get_state)(p_proto, &mut pstate) == EFI_SUCCESS } {
+                had_input = true;
                 let (res_x, res_y) = unsafe {
                     let m = (*p_proto).mode;
                     if !m.is_null() {
@@ -268,26 +282,35 @@ pub extern "efiapi" fn efi_main(_image_handle: Handle, st: *mut SystemTable) -> 
             }
         }
 
-        // 3. Tick & Render
+        // 3. Tick & Render (throttled when idle for ultra-responsive keyboard polling)
+        let should_render = had_input || (now_ms - last_render_ms >= 100.0);
         if let Some(ref mut k) = kernel_opt {
             k.tick(now_ms);
-            if k.active_vt == 3 && k.wayland_active {
-                if let Some(ref mut comp) = comp_opt {
-                    comp.render(k, now_ms);
-                    if let Some(act) = comp.pending_action.take() {
-                        match act {
-                            ClientAction::SwitchVt(vt) => {
-                                let _ = k.switch_vt(vt);
+            if should_render {
+                last_render_ms = now_ms;
+                if k.active_vt == 3 && k.wayland_active {
+                    if let Some(ref mut comp) = comp_opt {
+                        comp.render(k, now_ms);
+                        if let Some(act) = comp.pending_action.take() {
+                            match act {
+                                ClientAction::SwitchVt(vt) => {
+                                    let _ = k.switch_vt(vt);
+                                }
+                                ClientAction::Reboot | ClientAction::Halt => {
+                                    unsafe { ((*rs).reset_system)(0, EFI_SUCCESS, 0, ptr::null()) };
+                                }
+                                _ => {}
                             }
-                            ClientAction::Reboot | ClientAction::Halt => {
-                                unsafe { ((*rs).reset_system)(0, EFI_SUCCESS, 0, ptr::null()) };
-                            }
-                            _ => {}
                         }
                     }
+                } else {
+                    k.render_active_vt();
                 }
-            } else {
-                k.render_active_vt();
+
+                unsafe {
+                    blit_to_gop(&k.fb, vram, &mut prev_vram, fb_w, fb_h, stride, is_bgrx);
+                }
+                k.fb.dirty = false;
             }
 
             // Flush kernel serial ring to COM1 (0x3F8)
@@ -295,18 +318,13 @@ pub extern "efiapi" fn efi_main(_image_handle: Handle, st: *mut SystemTable) -> 
             for b in bytes {
                 serial::write_byte(b);
             }
-
-            unsafe {
-                blit_to_gop(&k.fb, vram, fb_w, fb_h, stride, is_bgrx);
-            }
-            k.fb.dirty = false;
         } else {
             match bootloader.tick(now_ms) {
                 BootDecision::Pending => {
                     if bootloader.dirty {
                         bootloader.render(&mut boot_fb);
                         unsafe {
-                            blit_to_gop(&boot_fb, vram, fb_w, fb_h, stride, is_bgrx);
+                            blit_to_gop(&boot_fb, vram, &mut prev_vram, fb_w, fb_h, stride, is_bgrx);
                         }
                         boot_fb.dirty = false;
                     }
@@ -340,10 +358,10 @@ pub extern "efiapi" fn efi_main(_image_handle: Handle, st: *mut SystemTable) -> 
             }
         }
 
-        // ~60 FPS pacing (16ms stall)
+        // ~200 Hz responsive polling (5ms stall)
         unsafe {
-            let _ = ((*bs).stall)(16_000);
+            let _ = ((*bs).stall)(5_000);
         }
-        now_ms += 16.0;
+        now_ms += 5.0;
     }
 }

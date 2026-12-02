@@ -77,5 +77,9 @@ mod tests {
         let wm = sh.execute_line("thz-wm i3", &mut k);
         assert_eq!(wm.exit_code, 0);
         assert_eq!(k.vfs.read_file("/etc/thz-wm.conf").unwrap(), b"i3\n");
+
+        let sx = sh.execute_line("startx", &mut k);
+        assert_eq!(sx.exit_code, 0);
+        assert_eq!(sx.action, Some(ShellAction::StartWayland));
     }
 }
