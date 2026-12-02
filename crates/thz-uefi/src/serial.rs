@@ -20,6 +20,7 @@ unsafe fn inb(port: u16) -> u8 {
     val
 }
 
+#[allow(dead_code)]
 pub fn init_com1() {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     unsafe {

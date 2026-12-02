@@ -93,9 +93,6 @@ $qemuArgs = @(
     "-m", "512M",
     "-drive", "if=pflash,format=raw,readonly=on,file=$ovmfCode",
     "-vga", "std",
-    "-device", "qemu-xhci",
-    "-device", "usb-kbd",
-    "-device", "usb-mouse",
     "-no-reboot"
 )
 

@@ -5,6 +5,7 @@ extern crate alloc;
 pub mod fb;
 pub mod font;
 pub mod kernel;
+pub mod keymap;
 pub mod proc;
 pub mod sysctl;
 pub mod vfs;
