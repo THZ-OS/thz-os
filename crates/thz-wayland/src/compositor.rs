@@ -101,9 +101,9 @@ impl WaylandCompositor {
             wm_profile: WmProfile::Openbox,
             pending_action: None,
         };
-        // Launch default desktop apps: Terminal + System Monitor
-        comp.spawn_terminal(kernel, 44, 62, 680, 460);
-        comp.spawn_sysmon(kernel, 756, 62, 470, 460);
+        // Launch default desktop apps: Terminal + System Monitor (leaving left desktop icons visible)
+        comp.spawn_terminal(kernel, 116, 58, 640, 460);
+        comp.spawn_sysmon(kernel, 776, 58, 460, 460);
         comp.focus_window_idx(0);
         comp
     }
@@ -338,6 +338,24 @@ impl WaylandCompositor {
                 );
                 return;
             }
+            // Quick-launch panel buttons: +Term, +Files, +Edit, +Plasma
+            let off = (self.windows.len() as i32 % 5) * 24;
+            if (376..436).contains(&self.seat.pointer_x) {
+                self.spawn_terminal(kernel, 120 + off, 70 + off, 640, 440);
+                return;
+            }
+            if (442..510).contains(&self.seat.pointer_x) {
+                self.spawn_files(kernel, 140 + off, 80 + off, 560, 400);
+                return;
+            }
+            if (516..576).contains(&self.seat.pointer_x) {
+                self.spawn_editor(kernel, "/home/root/README.txt", 160 + off, 90 + off, 620, 420);
+                return;
+            }
+            if (582..656).contains(&self.seat.pointer_x) {
+                self.spawn_shm_demo(kernel, 200 + off, 110 + off, 420, 320);
+                return;
+            }
             self.launcher_open = false;
             return;
         }
@@ -433,6 +451,21 @@ impl WaylandCompositor {
             let act = self.windows[last_idx].client.handle_click(lx, ly, 0, kernel);
             self.windows[last_idx].toplevel.title = self.windows[last_idx].client.title();
             self.process_client_action(act, kernel);
+            return;
+        }
+
+        // Left-side desktop icons (x: 16..96)
+        if (16..96).contains(&self.seat.pointer_x) && self.seat.pointer_y >= PANEL_H + 18 {
+            let slot = (self.seat.pointer_y - (PANEL_H + 18)) / 78;
+            let off = (self.windows.len() as i32 % 5) * 24;
+            match slot {
+                0 => self.spawn_terminal(kernel, 120 + off, 70 + off, 640, 440),
+                1 => self.spawn_files(kernel, 140 + off, 80 + off, 560, 400),
+                2 => self.spawn_editor(kernel, "/home/root/README.txt", 160 + off, 90 + off, 620, 420),
+                3 => self.spawn_sysmon(kernel, 180 + off, 100 + off, 460, 440),
+                4 => self.spawn_shm_demo(kernel, 200 + off, 110 + off, 420, 320),
+                _ => {}
+            }
         }
     }
 
@@ -475,16 +508,39 @@ impl WaylandCompositor {
             }
         }
 
-        // Desktop wallpaper (clean BSD dark slate gradient)
+        // Rich ocean-blue to deep-indigo BSD desktop gradient wallpaper
         let w = kernel.fb.width as i32;
         let h = kernel.fb.height as i32;
-        kernel.fb.fill_rect(0, 0, w, h, Color::rgb(18, 25, 38));
-        kernel.fb.fill_rect(0, h / 2, w, h - h / 2, Color::rgb(14, 20, 31));
+        let bands = 16;
+        let band_h = (h + bands - 1) / bands;
+        for b in 0..bands {
+            let r = (18 + b * 2) as u8;
+            let g = (42 + b * 3) as u8;
+            let bl = (86 + b * 4) as u8;
+            kernel.fb.fill_rect(0, b * band_h, w, band_h, Color::rgb(r, g, bl));
+        }
+
+        // Left-side clickable desktop icons
+        let desktop_icons = [
+            ("TERM", "Terminal", Color::rgb(42, 130, 198)),
+            ("DIR", "Files", Color::rgb(214, 162, 62)),
+            ("EDIT", "Editor", Color::rgb(78, 168, 112)),
+            ("MON", "SysMon", Color::rgb(142, 98, 196)),
+            ("SHM", "Plasma", Color::rgb(198, 76, 112)),
+        ];
+        for (idx, (badge, label, col)) in desktop_icons.iter().enumerate() {
+            let iy = PANEL_H + 18 + (idx as i32) * 78;
+            kernel.fb.fill_rect(26, iy, 56, 44, *col);
+            kernel.fb.stroke_rect(26, iy, 56, 44, 1, Color::rgb(220, 232, 248));
+            kernel.fb.draw_text(34, iy + 14, badge, Color::rgb(250, 252, 255), None);
+            kernel.fb.draw_text(24, iy + 49, label, Color::rgb(235, 242, 252), None);
+        }
+
         kernel.fb.draw_text(
-            w - 280,
+            w - 290,
             h - 52,
             &format!("THZ-BSD 1.0 • Wayland ({})", self.wm_profile.name()),
-            Color::rgb(68, 86, 114),
+            Color::rgb(168, 196, 232),
             None,
         );
 
@@ -544,7 +600,7 @@ impl WaylandCompositor {
 
             // Server-side titlebar
             let tb_col = if win.toplevel.focused {
-                Color::rgb(38, 52, 74)
+                Color::rgb(46, 84, 138)
             } else {
                 Color::rgb(28, 35, 48)
             };
@@ -571,7 +627,7 @@ impl WaylandCompositor {
 
             // Outer border + resize grip
             let border = if win.toplevel.focused {
-                Color::rgb(82, 138, 210)
+                Color::rgb(104, 168, 244)
             } else {
                 Color::rgb(48, 58, 76)
             };
@@ -615,6 +671,17 @@ impl WaylandCompositor {
             Color::rgb(220, 232, 246),
             None,
         );
+
+        // Quick-launch app buttons
+        for (bx, bw, lbl) in [
+            (376, 60, "+Term"),
+            (442, 68, "+Files"),
+            (516, 60, "+Edit"),
+            (582, 74, "+Plasma"),
+        ] {
+            kernel.fb.fill_rect(bx, panel_y + 4, bw, 22, Color::rgb(38, 52, 74));
+            kernel.fb.draw_text(bx + 6, panel_y + 7, lbl, Color::rgb(220, 235, 250), None);
+        }
 
         // Right-side sysctl telemetry
         let used_kb = kernel.sysctl.get("vm.stats.used_kb").unwrap_or("0");

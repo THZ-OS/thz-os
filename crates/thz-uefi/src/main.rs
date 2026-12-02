@@ -254,6 +254,7 @@ pub extern "efiapi" fn efi_main(image_handle: Handle, st: *mut SystemTable) -> u
                                                     }
                                                     k.wayland_active = true;
                                                     k.active_vt = 3;
+                                                    last_render_ms = -1000.0;
                                                 }
                                                 Some(ShellAction::Reboot) | Some(ShellAction::Halt) => {
                                                     unsafe { ((*rs).reset_system)(0, EFI_SUCCESS, 0, ptr::null()) };

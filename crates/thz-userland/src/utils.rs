@@ -634,7 +634,22 @@ pub fn run_utility(
             }
         }
         "startx" | "startwayland" | "wayland" => {
-            (0, "Switching to Wayland compositor on ttyv3 (VT4)...\n".into(), String::new(), Some(ShellAction::StartWayland))
+            if kernel.wayland_active && kernel.active_vt == 3 {
+                (
+                    0,
+                    "THZ-BSD Wayland Desktop is already running on ttyv3 (VT4).\n\
+                     Use the top bar ([THZ-BSD], [+Files], [+Edit], [+Plasma]) or desktop icons to launch apps, or press F1 for text console.\n".into(),
+                    String::new(),
+                    None,
+                )
+            } else {
+                (
+                    0,
+                    "Starting THZ-BSD Wayland Desktop on ttyv3 (VT4)...\n".into(),
+                    String::new(),
+                    Some(ShellAction::StartWayland),
+                )
+            }
         }
         "reboot" => (0, "Rebooting THZ-BSD...\n".into(), String::new(), Some(ShellAction::Reboot)),
         "halt" | "poweroff" => (0, "Halting system.\n".into(), String::new(), Some(ShellAction::Halt)),
