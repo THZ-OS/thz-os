@@ -1,5 +1,8 @@
 //! `thz-sysmon`: Live BSD kernel, sysctl & process monitor (`wl_shm`).
 
+use alloc::format;
+use alloc::vec;
+use alloc::vec::Vec;
 use thz_kernel::fb::Color;
 use thz_kernel::Kernel;
 

@@ -1,5 +1,8 @@
 //! `thz-edit`: Graphical BSD VFS text editor (`wl_shm`).
 
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use thz_abi::{keycode, KeyEvent};
 use thz_kernel::fb::Color;
 use thz_kernel::font::{GLYPH_H, GLYPH_W};

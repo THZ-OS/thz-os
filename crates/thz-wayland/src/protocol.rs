@@ -1,6 +1,9 @@
 //! Wayland protocol object model (`wl_display`, `wl_registry`, `wl_compositor`,
 //! `wl_shm`, `wl_shm_pool`, `wl_buffer`, `wl_surface`, `xdg_toplevel`, `wl_seat`).
 
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
 use thz_kernel::fb::Color;
 use thz_kernel::font::{self, GLYPH_H, GLYPH_W};
 

@@ -1,7 +1,10 @@
 //! POSIX / BSD `/bin/sh` shell interpreter with quotes, variables,
 //! pipelines (`|`), redirections (`>`, `>>`, `<`), and command chaining (`;`, `&&`).
 
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use thz_abi::Syscall;
 use thz_kernel::{Kernel, Vfs};
 

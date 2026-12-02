@@ -2,7 +2,10 @@
 //! `ProcessTable`, `VtConsole`s (`ttyv0`..`ttyv3`), `dmesg`, UART0 serial,
 //! and host-driven monotonic/epoch time.
 
-use std::collections::VecDeque;
+use alloc::collections::VecDeque;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use thz_abi::{BootInfo, Errno, Syscall};
 
 use crate::fb::Framebuffer;
@@ -41,6 +44,15 @@ impl Kernel {
         let procs = ProcessTable::new();
         sysctl.set_kernel("kern.nproc", &procs.count().to_string());
         sysctl.set_kernel("kern.boottime", &format!("{}", boot_info.epoch_ms / 1000));
+        sysctl.set_kernel("hw.machine", &boot_info.arch);
+        sysctl.set_kernel(
+            "hw.model",
+            &format!("THZ-BSD {} Processor ({})", boot_info.arch, boot_info.platform),
+        );
+        sysctl.set_kernel(
+            "kern.version",
+            &format!("THZ-BSD 1.0-RELEASE #0: {}-thz-kernel", boot_info.arch),
+        );
 
         let vts = (0..4)
             .map(|id| VtConsole::new(id, boot_info.fb_width, boot_info.fb_height))
@@ -64,10 +76,13 @@ impl Kernel {
             boot_info,
         };
 
-        k.log_dmesg("THZ-BSD 1.0-RELEASE #0: wasm32-thz-kernel");
         k.log_dmesg(&format!(
-            "CPU: THZ-WASM Virtual Processor (1-core, wasm32) seed={:#x}",
-            k.boot_info.seed
+            "THZ-BSD 1.0-RELEASE #0: {}-thz-kernel ({})",
+            k.boot_info.arch, k.boot_info.platform
+        ));
+        k.log_dmesg(&format!(
+            "CPU: THZ-BSD {} ({}) seed={:#x}",
+            k.boot_info.arch, k.boot_info.platform, k.boot_info.seed
         ));
         k.log_dmesg(&format!(
             "real memory  = {} ({} MB)",

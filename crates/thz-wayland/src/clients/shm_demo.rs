@@ -1,8 +1,29 @@
 //! `thz-shm-demo`: 60 FPS animated `wl_shm` pixel shader demo (like `weston-simple-shm`).
 
+use alloc::format;
 use thz_kernel::fb::Color;
 
 use crate::protocol::WlShmPool;
+
+#[inline]
+fn fast_sin(mut x: f32) -> f32 {
+    const PI: f32 = core::f32::consts::PI;
+    const TWO_PI: f32 = core::f32::consts::TAU;
+    x = x % TWO_PI;
+    if x > PI {
+        x -= TWO_PI;
+    } else if x < -PI {
+        x += TWO_PI;
+    }
+    // Bhaskara-like / parabolic sine approximation accurate to ~0.001 in [-PI, PI]
+    let y = (4.0 / PI) * x - (4.0 / (PI * PI)) * x * x.abs();
+    0.225 * (y * y.abs() - y) + y
+}
+
+#[inline]
+fn fast_cos(x: f32) -> f32 {
+    fast_sin(x + core::f32::consts::FRAC_PI_2)
+}
 
 pub struct ShmDemoClient {
     pub frame: u32,
@@ -23,11 +44,11 @@ impl ShmDemoClient {
             let fy = (y as f32) * 0.035;
             for x in 0..w {
                 let fx = (x as f32) * 0.035;
-                let v = (fx + t).sin() + (fy - t * 0.8).cos() + ((fx + fy + t) * 0.6).sin();
+                let v = fast_sin(fx + t) + fast_cos(fy - t * 0.8) + fast_sin((fx + fy + t) * 0.6);
                 let norm = (v + 3.0) / 6.0;
                 let r = (norm * 180.0 + 40.0).clamp(0.0, 255.0) as u8;
                 let g = ((1.0 - norm) * 140.0 + 50.0).clamp(0.0, 255.0) as u8;
-                let b = (((norm * 6.28).sin() * 0.5 + 0.5) * 220.0 + 35.0).clamp(0.0, 255.0) as u8;
+                let b = ((fast_sin(norm * 6.28) * 0.5 + 0.5) * 220.0 + 35.0).clamp(0.0, 255.0) as u8;
                 let idx = (y * w + x) * 4;
                 pool.data[idx] = r;
                 pool.data[idx + 1] = g;

@@ -1,6 +1,10 @@
 //! `vt(4)` Virtual Terminal emulator with ANSI/VT100 escape sequence parser,
 //! 16-color SGR support, scrollback buffer, and direct `Framebuffer` rendering.
 
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
+
 use crate::fb::{Color, Framebuffer};
 use crate::font::{GLYPH_H, GLYPH_W};
 

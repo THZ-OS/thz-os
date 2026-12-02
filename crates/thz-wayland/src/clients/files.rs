@@ -1,5 +1,7 @@
 //! `thz-files`: Graphical BSD VFS file browser (`wl_shm`).
 
+use alloc::format;
+use alloc::string::String;
 use thz_abi::{keycode, KeyEvent};
 use thz_kernel::fb::Color;
 use thz_kernel::{Kernel, NodeKind, Vfs};

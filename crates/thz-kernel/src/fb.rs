@@ -1,5 +1,8 @@
 //! RGBA32 software framebuffer (`/dev/fb0`) and 2D drawing primitives.
 
+use alloc::vec;
+use alloc::vec::Vec;
+
 use crate::font::{self, GLYPH_H, GLYPH_W};
 
 /// RGBA8888 color packed as `[r, g, b, a]`.

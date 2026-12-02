@@ -1,38 +1,52 @@
 # THZ-BSD (THZ-TinyOS)
 
-A BSD-inspired operating system written in pure Rust and compiled directly to WebAssembly (`wasm32-unknown-unknown`), featuring a stage-2 `loader(8)` bootloader, monolithic-style kernel, `hier(7)` VFS, `sysctl` MIB, `vt(4)` virtual terminals, POSIX shell & BSD utilities, and a software Wayland compositor with native `wl_shm` graphical applications running at 60 FPS in your browser.
+A BSD-inspired operating system written in pure Rust (`no_std` + `alloc`), running natively both in the **browser via WebAssembly** (`wasm32-unknown-unknown`) and on **bare-metal x86_64 UEFI hardware / QEMU / VirtualBox** (`x86_64-unknown-uefi`).
 
 ## Architecture
 
 - **`crates/thz-abi`** — Shared OS ABI (`BootInfo`, `KeyEvent`, `MouseEvent`, `Errno`, `Syscall`, `Telemetry`)
-- **`crates/thz-kernel`** — Framebuffer (`fb0`), 8x16 VGA font, VFS (`ufs-mem`, `devfs`, `procfs`), `sysctl`, `ProcessTable`, `vt(4)` ANSI/VT100 consoles, `dmesg` & UART0
+- **`crates/thz-kernel`** — Framebuffer (`fb0`), 8x16 VGA font, `hier(7)` VFS (`ufs-mem`, `devfs`, `procfs`), `sysctl`, `ProcessTable`, `vt(4)` ANSI/VT100 consoles, `dmesg` & UART
 - **`crates/thz-boot`** — Interactive BSD `loader(8)` with autoboot countdown and `OK` prompt
 - **`crates/thz-userland`** — `/sbin/init`, `/etc/rc` boot runner, POSIX `sh` (pipes, redirections, variables), and 30+ BSD utilities + `man` pages
 - **`crates/thz-wayland`** — Wayland protocol server (`wl_compositor`, `wl_shm`, `xdg_toplevel`, `wl_seat`), compositor/WM, and 5 native `wl_shm` clients (`thz-term`, `thz-files`, `thz-edit`, `thz-sysmon`, `thz-shm-demo`)
 - **`crates/thz-wasm`** — WebAssembly VMM entry point (`cdylib`)
+- **`crates/thz-uefi`** — Bare-metal UEFI OS entry point (`BOOTX64.EFI`, GOP framebuffer, `COM1` serial, `ConIn`/`SimplePointer`)
+- **`crates/thz-mkimage`** — Pure-Rust FAT16 ESP, ISO-9660 El Torito (`thz-bsd-1.0-amd64.iso`), and GPT USB (`thz-bsd-1.0-amd64-usb.img`) builder
 - **`web/`** — Vite + TypeScript browser VMM host (Canvas `fb0` blitter, input bridge, UART0 serial drawer, IndexedDB VFS snapshot persistence)
 
-## Technical Transparency
+## Running THZ-BSD
 
-- **Real compiled WASM OS:** Bootloader, kernel, VFS, process table, sysctl, VT100 consoles, POSIX shell, BSD utilities, Wayland compositor, and all `wl_shm` GUI clients run as compiled Rust/WASM in linear memory.
-- **Browser VMM virtualization:** Hardware is virtualized at the WASM boundary (`fb0` -> `<canvas>`, keyboard/mouse -> DOM events, UART0 -> VMM serial drawer, storage -> IndexedDB snapshots, clock -> host timestamps).
-
-## Building & Running
+### 1. All-in-One Automated QEMU + UEFI (Physical/VM Emulation)
 
 ```powershell
-# 1. Run all Rust unit & integration tests
-cargo test --workspace
+# Automatically builds ISO + installs QEMU/OVMF if missing + boots THZ-BSD in UEFI
+.\scripts\run-qemu.ps1
+```
 
-# 2. Build the WASM OS image (outputs web/public/thz_wasm.wasm)
+### 2. VirtualBox (EFI) & Physical Hardware
+
+```powershell
+# Build dist/thz-bsd-1.0-amd64.iso and dist/thz-bsd-1.0-amd64-usb.img
+.\scripts\build-all.ps1
+
+# Optional: auto-create VirtualBox EFI VM
+.\scripts\create-vbox-vm.ps1 -Start
+```
+
+- **Physical PC:** Flash `dist/thz-bsd-1.0-amd64-usb.img` to a USB drive (e.g. Rufus / `dd`) and boot in UEFI mode (Secure Boot off).
+
+### 3. Browser (WebAssembly VMM)
+
+```powershell
 .\scripts\build-wasm.ps1
-
-# 3. Install frontend dependencies and start the browser VMM
 cd web
 pnpm install
 pnpm dev
 ```
 
-Open the URL printed by Vite (default `http://localhost:5173`).
+## Roadmap — Phase 2: `.thzpkg` Package Manager
+
+The VFS already seeds `/var/db/thzpkg` and `/etc/thzpkg.conf` for Phase 2, which will introduce signed/checksummed `.thzpkg` archives (`thzpkg add`, `thzpkg remove`, `thzpkg info`).
 
 ## License
 

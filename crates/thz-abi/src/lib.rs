@@ -1,6 +1,12 @@
+#![cfg_attr(not(test), no_std)]
+
 //! Shared ABI definitions for THZ-BSD: boot handoff, input events,
 //! POSIX/BSD error numbers, syscall identifiers, and VMM telemetry.
 
+extern crate alloc;
+
+use alloc::string::String;
+use alloc::vec::Vec;
 use core::fmt;
 
 /// Key modifier bitflags passed from the VMM host to the kernel.
@@ -54,6 +60,8 @@ pub struct BootInfo {
     pub loader_env: Vec<(String, String)>,
     pub seed: u64,
     pub epoch_ms: u64,
+    pub arch: String,
+    pub platform: String,
 }
 
 impl Default for BootInfo {
@@ -68,6 +76,8 @@ impl Default for BootInfo {
             loader_env: Vec::new(),
             seed: 0x5448_5A42_5344_0001,
             epoch_ms: 1_764_662_400_000,
+            arch: String::from("wasm32"),
+            platform: String::from("WASM-VMM"),
         }
     }
 }

@@ -1,5 +1,7 @@
 //! `thz-term`: Wayland `wl_shm` VT100 terminal emulator connected to `/bin/sh`.
 
+use alloc::format;
+use alloc::string::String;
 use thz_abi::{keycode, KeyEvent};
 use thz_kernel::fb::Color;
 use thz_kernel::font::{GLYPH_H, GLYPH_W};

@@ -7,6 +7,10 @@ members = [
     "crates/thz-wayland",
     "crates/thz-userland",
     "crates/thz-wasm",
+    "crates/thz-mkimage",
+]
+exclude = [
+    "crates/thz-uefi",
 ]
 
 [workspace.package]

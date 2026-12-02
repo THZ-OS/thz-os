@@ -1,6 +1,9 @@
 //! Hierarchical BSD `sysctl` Management Information Base (MIB).
 
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use thz_abi::Errno;
 
 #[derive(Clone, Debug)]

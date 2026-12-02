@@ -6,6 +6,8 @@ pub mod shm_demo;
 pub mod sysmon;
 pub mod terminal;
 
+use alloc::format;
+use alloc::string::String;
 use thz_abi::KeyEvent;
 use thz_kernel::Kernel;
 

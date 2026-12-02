@@ -1,5 +1,8 @@
 //! BSD Process Table & Signal management.
 
+use alloc::string::{String, ToString};
+use alloc::vec;
+use alloc::vec::Vec;
 use thz_abi::Errno;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

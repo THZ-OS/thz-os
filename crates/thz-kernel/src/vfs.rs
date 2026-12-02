@@ -1,7 +1,11 @@
 //! In-memory BSD Virtual File System (`hier(7)`) with `/dev` (`devfs`),
 //! `/proc` (`procfs`), permissions, timestamps, symlinks, and snapshot export/import.
 
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec;
+use alloc::vec::Vec;
 use thz_abi::Errno;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -542,7 +546,7 @@ impl Vfs {
             if pos + plen + 6 > buf.len() {
                 return Err(Errno::EINVAL);
             }
-            let path = std::str::from_utf8(&buf[pos..pos + plen])
+            let path = core::str::from_utf8(&buf[pos..pos + plen])
                 .map_err(|_| Errno::EINVAL)?
                 .to_string();
             pos += plen;
@@ -605,6 +609,8 @@ impl Vfs {
             "/usr/share",
             "/usr/share/man",
             "/var",
+            "/var/db",
+            "/var/db/thzpkg",
             "/var/log",
             "/var/run",
         ] {
@@ -680,6 +686,12 @@ impl Vfs {
             "/home/root/welcome.sh",
             b"#!/bin/sh\necho \"Hello from THZ-BSD!\"\nuname -a\nuptime\n",
             0o755,
+            now_ms,
+        );
+        let _ = self.write_file(
+            "/etc/thzpkg.conf",
+            b"# THZ-BSD Package Manager Configuration (Phase 2)\nPKG_DBDIR=\"/var/db/thzpkg\"\nPKG_EXT=\".thzpkg\"\n",
+            0o644,
             now_ms,
         );
         let _ = self.create_symlink("/bin/sh", "/sbin/init", now_ms);

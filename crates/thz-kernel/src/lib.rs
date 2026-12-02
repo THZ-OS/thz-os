@@ -1,3 +1,7 @@
+#![cfg_attr(not(test), no_std)]
+
+extern crate alloc;
+
 pub mod fb;
 pub mod font;
 pub mod kernel;

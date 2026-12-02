@@ -1,5 +1,8 @@
 //! Software Wayland Compositor & Window Manager (`thz-wayland`).
 
+use alloc::format;
+use alloc::string::ToString;
+use alloc::vec::Vec;
 use thz_abi::{keycode, mouse_btn, KeyEvent, MouseEvent, Syscall};
 use thz_kernel::fb::Color;
 use thz_kernel::Kernel;

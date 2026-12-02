@@ -1,5 +1,6 @@
 //! `/sbin/init`: runs `/etc/rc`, spawns core BSD daemons and virtual terminals.
 
+use alloc::string::{String, ToString};
 use thz_kernel::Kernel;
 
 use crate::shell::ShellSession;

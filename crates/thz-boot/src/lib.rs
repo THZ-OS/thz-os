@@ -1,6 +1,14 @@
+#![cfg_attr(not(test), no_std)]
+
 //! Interactive Stage-2 BSD `loader(8)` rendered directly to `Framebuffer`.
 
-use std::collections::BTreeMap;
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec;
+use alloc::vec::Vec;
 use thz_abi::{keycode, BootInfo, KeyEvent};
 use thz_kernel::fb::{Color, Framebuffer};
 use thz_kernel::font::{GLYPH_H, GLYPH_W};
@@ -255,6 +263,8 @@ impl Bootloader {
             loader_env: self.env.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
             seed: self.seed,
             epoch_ms: self.epoch_ms,
+            arch: String::from("wasm32"),
+            platform: String::from("WASM-VMM"),
         }
     }
 
