@@ -670,13 +670,35 @@ pub fn run_utility(
                 }
             }
         }
+        "kbdmap" => {
+            let arg = args.first().map(|s| s.as_str()).unwrap_or("status");
+            match arg {
+                "us" | "br-abnt2" => {
+                    let _ = kernel.vfs.write_file(
+                        "/etc/kbdmap.conf",
+                        format!("{}\n", arg).as_bytes(),
+                        0o644,
+                        ts,
+                    );
+                    (0, format!("Keyboard layout set to '{}'\n", arg), String::new(), None)
+                }
+                _ => {
+                    let cur = kernel
+                        .vfs
+                        .read_file("/etc/kbdmap.conf")
+                        .map(|b| String::from_utf8_lossy(&b).trim().to_string())
+                        .unwrap_or_else(|_| "br-abnt2".into());
+                    (0, format!("Active keymap: {} (available: br-abnt2, us)\n", cur), String::new(), None)
+                }
+            }
+        }
         "help" => {
             let out = "THZ-BSD /bin/sh built-in & userland utilities:\n\
                        Files:    ls cd pwd cat echo mkdir rmdir rm cp mv touch stat chmod ln find tree grep head tail wc sort uniq df mount\n\
                        System:   uname sysctl dmesg ps top vmstat free kill uptime date id whoami hostname env export unset clear history\n\
                        Packages: thzpkg [avail|search|install|convert|remove|list|info|verify|pack]\n\
                        Win32:    wine [--info] <file.exe> | winecfg\n\
-                       Desktop:  thz-wm [openbox|i3|fluxbox|status] | startwayland | reboot | halt\n\
+                       Desktop:  thz-wm [openbox|i3|fluxbox|status] | kbdmap [br-abnt2|us] | startwayland | reboot | halt\n\
                        Docs:     man [thz-bsd|sh|sysctl|wayland|hier|vt|loader|thzpkg|wine]\n";
             (0, out.into(), String::new(), None)
         }

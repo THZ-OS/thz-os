@@ -3,6 +3,7 @@ param(
     [switch]$Rebuild,
     [switch]$Headless,
     [switch]$Usb,
+    [switch]$SerialStdio,
     [int]$TimeoutSecs = 0,
     [string]$SerialLog = ""
 )
@@ -92,6 +93,9 @@ $qemuArgs = @(
     "-m", "512M",
     "-drive", "if=pflash,format=raw,readonly=on,file=$ovmfCode",
     "-vga", "std",
+    "-device", "qemu-xhci",
+    "-device", "usb-kbd",
+    "-device", "usb-mouse",
     "-no-reboot"
 )
 
@@ -109,8 +113,13 @@ if ($Headless) {
 if (-not [string]::IsNullOrWhiteSpace($SerialLog)) {
     $qemuArgs += @("-serial", "file:$SerialLog")
 }
-else {
+elseif ($SerialStdio -or $Headless) {
     $qemuArgs += @("-serial", "stdio")
+}
+else {
+    $defaultSerial = Join-Path $DistDir "qemu-serial.log"
+    Write-Host "  Serial: $defaultSerial (use -SerialStdio for console stdio)"
+    $qemuArgs += @("-serial", "file:$defaultSerial")
 }
 
 if ($TimeoutSecs -gt 0) {

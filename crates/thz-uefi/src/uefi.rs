@@ -75,11 +75,21 @@ pub struct SimplePointerState {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct SimplePointerMode {
+    pub resolution_x: u64,
+    pub resolution_y: u64,
+    pub resolution_z: u64,
+    pub left_button: u8,
+    pub right_button: u8,
+}
+
+#[repr(C)]
 pub struct SimplePointerProtocol {
     pub reset: extern "efiapi" fn(*mut Self, bool) -> Status,
     pub get_state: extern "efiapi" fn(*mut Self, *mut SimplePointerState) -> Status,
     pub wait_for_input: *mut c_void,
-    pub mode: *mut c_void,
+    pub mode: *mut SimplePointerMode,
 }
 
 #[repr(C)]

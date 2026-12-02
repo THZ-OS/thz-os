@@ -635,6 +635,12 @@ impl Vfs {
             now_ms,
         );
         let _ = self.write_file(
+            "/etc/kbdmap.conf",
+            b"br-abnt2\n",
+            0o644,
+            now_ms,
+        );
+        let _ = self.write_file(
             "/etc/rc.conf",
             b"hostname=\"thz-bsd.local\"\nsyslogd_enable=\"YES\"\ndevd_enable=\"YES\"\nwayland_enable=\"YES\"\n",
             0o644,

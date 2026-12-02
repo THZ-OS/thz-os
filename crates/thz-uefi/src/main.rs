@@ -4,6 +4,7 @@
 extern crate alloc;
 
 mod alloc_uefi;
+mod keymap;
 mod serial;
 mod uefi;
 
@@ -12,13 +13,14 @@ use core::ffi::c_void;
 use core::panic::PanicInfo;
 use core::ptr;
 
-use thz_abi::{keycode, mouse_btn, KeyEvent, MouseEvent};
+use thz_abi::{keycode, mouse_btn, MouseEvent};
 use thz_boot::{BootDecision, Bootloader};
 use thz_kernel::fb::Framebuffer;
 use thz_kernel::Kernel;
 use thz_userland::{run_init, ShellAction, ShellSession};
 use thz_wayland::{ClientAction, WaylandCompositor};
 
+use crate::keymap::{translate_uefi_key, KbdLayout};
 use crate::uefi::{
     EfiTime, GraphicsOutputProtocol, Handle, InputKey, SimplePointerProtocol, SimplePointerState,
     SystemTable, EFI_SUCCESS, GOP_GUID, SIMPLE_POINTER_GUID,
@@ -36,56 +38,6 @@ fn panic(info: &PanicInfo) -> ! {
             core::arch::asm!("hlt");
         }
     }
-}
-
-fn translate_uefi_key(k: InputKey) -> Option<KeyEvent> {
-    if k.scan_code != 0 {
-        let kc = match k.scan_code {
-            0x01 => keycode::UP,
-            0x02 => keycode::DOWN,
-            0x03 => keycode::RIGHT,
-            0x04 => keycode::LEFT,
-            0x05 => keycode::HOME,
-            0x06 => keycode::END,
-            0x09 => keycode::PAGE_UP,
-            0x0A => keycode::PAGE_DOWN,
-            0x0B => keycode::F1,
-            0x0C => keycode::F2,
-            0x0D => keycode::F3,
-            0x0E => keycode::F4,
-            0x17 => keycode::ESC,
-            _ => 0,
-        };
-        if kc != 0 {
-            return Some(KeyEvent {
-                keycode: kc,
-                ch: None,
-                modifiers: 0,
-                pressed: true,
-            });
-        }
-    }
-    if k.unicode_char != 0 {
-        let c = char::from_u32(k.unicode_char as u32)?;
-        let kc = match k.unicode_char {
-            0x000D => keycode::ENTER,
-            0x0008 => keycode::BACKSPACE,
-            0x0009 => keycode::TAB,
-            0x001B => keycode::ESC,
-            other => other as u32,
-        };
-        return Some(KeyEvent {
-            keycode: kc,
-            ch: if kc == keycode::ENTER || kc == keycode::BACKSPACE || kc == keycode::ESC {
-                None
-            } else {
-                Some(c)
-            },
-            modifiers: 0,
-            pressed: true,
-        });
-    }
-    None
 }
 
 unsafe fn blit_to_gop(
@@ -181,13 +133,24 @@ pub extern "efiapi" fn efi_main(_image_handle: Handle, st: *mut SystemTable) -> 
     let mut vt_inputs = [String::new(), String::new()];
     let mut mouse_x = (fb_w / 2) as i32;
     let mut mouse_y = (fb_h / 2) as i32;
+    let mut kbd_layout = KbdLayout::BrAbnt2;
 
     loop {
+        if let Some(ref k) = kernel_opt {
+            if let Ok(bytes) = k.vfs.read_file("/etc/kbdmap.conf") {
+                if let Ok(s) = core::str::from_utf8(&bytes) {
+                    if let Some(l) = KbdLayout::from_str(s) {
+                        kbd_layout = l;
+                    }
+                }
+            }
+        }
+
         // 1. Poll UEFI keyboard
         let con_in = unsafe { (*st).con_in };
         let mut key = InputKey::default();
         while unsafe { ((*con_in).read_key_stroke)(con_in, &mut key) == EFI_SUCCESS } {
-            if let Some(ev) = translate_uefi_key(key) {
+            if let Some(ev) = translate_uefi_key(key, kbd_layout) {
                 if let Some(ref mut k) = kernel_opt {
                     match ev.keycode {
                         keycode::F1 => {
@@ -217,9 +180,22 @@ pub extern "efiapi" fn efi_main(_image_handle: Handle, st: *mut SystemTable) -> 
                                         let res = vt_shells[vt_idx].execute_line(&line, k);
                                         if !res.output.is_empty() {
                                             k.vts[vt_idx].write_str(&res.output);
+                                            if !res.output.ends_with('\n') {
+                                                k.vts[vt_idx].write_char('\n');
+                                            }
                                         }
-                                        if matches!(res.action, Some(ShellAction::Reboot)) {
-                                            unsafe { ((*rs).reset_system)(0, EFI_SUCCESS, 0, ptr::null()) };
+                                        match res.action {
+                                            Some(ShellAction::StartWayland) => {
+                                                if comp_opt.is_none() {
+                                                    comp_opt = Some(WaylandCompositor::new(k));
+                                                }
+                                                k.wayland_active = true;
+                                                k.active_vt = 3;
+                                            }
+                                            Some(ShellAction::Reboot) | Some(ShellAction::Halt) => {
+                                                unsafe { ((*rs).reset_system)(0, EFI_SUCCESS, 0, ptr::null()) };
+                                            }
+                                            None => {}
                                         }
                                         let p = vt_shells[vt_idx].prompt();
                                         k.vts[vt_idx].write_str(&p);
@@ -249,8 +225,26 @@ pub extern "efiapi" fn efi_main(_image_handle: Handle, st: *mut SystemTable) -> 
         if let Some(p_proto) = pointer {
             let mut pstate = SimplePointerState::default();
             if unsafe { ((*p_proto).get_state)(p_proto, &mut pstate) == EFI_SUCCESS } {
-                mouse_x = (mouse_x + pstate.relative_movement_x / 4096).clamp(0, fb_w as i32 - 1);
-                mouse_y = (mouse_y + pstate.relative_movement_y / 4096).clamp(0, fb_h as i32 - 1);
+                let (res_x, res_y) = unsafe {
+                    let m = (*p_proto).mode;
+                    if !m.is_null() {
+                        ((*m).resolution_x as i32, (*m).resolution_y as i32)
+                    } else {
+                        (0, 0)
+                    }
+                };
+                let dx = if res_x > 1 {
+                    (pstate.relative_movement_x * 6) / res_x
+                } else {
+                    pstate.relative_movement_x
+                };
+                let dy = if res_y > 1 {
+                    (pstate.relative_movement_y * 6) / res_y
+                } else {
+                    pstate.relative_movement_y
+                };
+                mouse_x = (mouse_x + dx).clamp(0, fb_w as i32 - 1);
+                mouse_y = (mouse_y + dy).clamp(0, fb_h as i32 - 1);
                 let mut btns = 0u32;
                 if pstate.left_button != 0 {
                     btns |= mouse_btn::LEFT;
