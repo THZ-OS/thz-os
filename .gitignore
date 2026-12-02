@@ -1,0 +1,17 @@
+# Target & Build Artifacts
+target/
+Cargo.lock
+
+# Web / Node
+web/node_modules/
+web/dist/
+web/public/thz_wasm.wasm
+web/.vite/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/

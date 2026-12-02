@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/thz-abi",
+    "crates/thz-boot",
+    "crates/thz-kernel",
+    "crates/thz-wayland",
+    "crates/thz-userland",
+    "crates/thz-wasm",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "BSD-2-Clause"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
