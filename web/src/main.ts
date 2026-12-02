@@ -54,31 +54,31 @@ function mapKeyCode(e: KeyboardEvent): number {
     case "Escape":
       return 27;
     case "Delete":
-      return 46;
+      return 0x1001;
     case "ArrowUp":
-      return 38;
+      return 0x1002;
     case "ArrowDown":
-      return 40;
+      return 0x1003;
     case "ArrowLeft":
-      return 37;
+      return 0x1004;
     case "ArrowRight":
-      return 39;
+      return 0x1005;
     case "Home":
-      return 36;
+      return 0x1006;
     case "End":
-      return 35;
+      return 0x1007;
     case "PageUp":
-      return 33;
+      return 0x1008;
     case "PageDown":
-      return 34;
+      return 0x1009;
     case "F1":
-      return 112;
+      return 0x1011;
     case "F2":
-      return 113;
+      return 0x1012;
     case "F3":
-      return 114;
+      return 0x1013;
     case "F4":
-      return 115;
+      return 0x1014;
     default:
       return e.keyCode || 0;
   }

@@ -543,4 +543,29 @@ mod tests {
         }
         assert_eq!(word, "startx");
     }
+
+    #[test]
+    fn printable_chars_never_collide_with_special_keycodes() {
+        let mut dec = Ps2Decoder::new(KbdLayout::BrAbnt2);
+        let special = [
+            keycode::DELETE,
+            keycode::UP,
+            keycode::DOWN,
+            keycode::LEFT,
+            keycode::RIGHT,
+            keycode::HOME,
+            keycode::END,
+            keycode::PAGE_UP,
+            keycode::PAGE_DOWN,
+            keycode::F1,
+            keycode::F2,
+            keycode::F3,
+            keycode::F4,
+        ];
+        // Test 'p'(0x19), 'q'(0x10), 'r'(0x13), 's'(0x1F), '.'(0x34)
+        for sc in [0x19u8, 0x10, 0x13, 0x1F, 0x34] {
+            let ev = dec.feed(sc).unwrap();
+            assert!(!special.contains(&ev.keycode));
+        }
+    }
 }

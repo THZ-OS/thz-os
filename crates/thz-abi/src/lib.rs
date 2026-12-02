@@ -30,22 +30,22 @@ pub mod keycode {
     pub const BACKSPACE: u32 = 8;
     pub const TAB: u32 = 9;
     pub const ESC: u32 = 27;
-    pub const DELETE: u32 = 46;
-    pub const UP: u32 = 38;
-    pub const DOWN: u32 = 40;
-    pub const LEFT: u32 = 37;
-    pub const RIGHT: u32 = 39;
-    pub const HOME: u32 = 36;
-    pub const END: u32 = 35;
-    pub const PAGE_UP: u32 = 33;
-    pub const PAGE_DOWN: u32 = 34;
-    pub const F1: u32 = 112;
-    pub const F2: u32 = 113;
-    pub const F3: u32 = 114;
-    pub const F4: u32 = 115;
-    pub const F5: u32 = 116;
-    pub const F11: u32 = 122;
-    pub const F12: u32 = 123;
+    pub const DELETE: u32 = 0x1001;
+    pub const UP: u32 = 0x1002;
+    pub const DOWN: u32 = 0x1003;
+    pub const LEFT: u32 = 0x1004;
+    pub const RIGHT: u32 = 0x1005;
+    pub const HOME: u32 = 0x1006;
+    pub const END: u32 = 0x1007;
+    pub const PAGE_UP: u32 = 0x1008;
+    pub const PAGE_DOWN: u32 = 0x1009;
+    pub const F1: u32 = 0x1011;
+    pub const F2: u32 = 0x1012;
+    pub const F3: u32 = 0x1013;
+    pub const F4: u32 = 0x1014;
+    pub const F5: u32 = 0x1015;
+    pub const F11: u32 = 0x101B;
+    pub const F12: u32 = 0x101C;
 }
 
 /// Boot configuration handed off from `thz-boot` (`loader(8)`) to `thz-kernel`.
