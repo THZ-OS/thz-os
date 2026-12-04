@@ -248,7 +248,7 @@ pub extern "efiapi" fn efi_main(image_handle: Handle, st: *mut SystemTable) -> u
                                                 }
                                             }
                                             match res.action {
-                                                Some(ShellAction::StartWayland) => {
+                                                Some(ShellAction::StartWayland) | Some(ShellAction::LaunchApp(_)) => {
                                                     if comp_opt.is_none() {
                                                         comp_opt = Some(WaylandCompositor::new(k));
                                                     }

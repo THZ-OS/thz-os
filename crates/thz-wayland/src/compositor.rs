@@ -555,11 +555,33 @@ impl WaylandCompositor {
     }
 
     fn process_client_action(&mut self, act: ClientAction, kernel: &mut Kernel) {
+        let off = (self.windows.len() as i32 % 5) * 24;
         match act {
             ClientAction::None => {}
             ClientAction::OpenFileInEditor(path) => {
-                let off = (self.windows.len() as i32 % 5) * 24;
                 self.spawn_editor(kernel, &path, 150 + off, 95 + off, 620, 420);
+            }
+            ClientAction::LaunchApp(app) => {
+                use thz_userland::AppLaunch;
+                match app {
+                    AppLaunch::Terminal => self.spawn_terminal(kernel, 120 + off, 70 + off, 640, 440),
+                    AppLaunch::Files(dir) => {
+                        self.spawn_files(kernel, 140 + off, 80 + off, 560, 400);
+                        if let Some(d) = dir {
+                            if let Some(last) = self.windows.last_mut() {
+                                if let WaylandClient::Files(ref mut f) = last.client {
+                                    f.cwd = d;
+                                }
+                            }
+                        }
+                    }
+                    AppLaunch::Editor(file) => {
+                        let p = file.unwrap_or_else(|| "/home/root/README.txt".into());
+                        self.spawn_editor(kernel, &p, 160 + off, 90 + off, 620, 420);
+                    }
+                    AppLaunch::Sysmon => self.spawn_sysmon(kernel, 180 + off, 100 + off, 460, 440),
+                    AppLaunch::ShmDemo => self.spawn_shm_demo(kernel, 200 + off, 110 + off, 420, 320),
+                }
             }
             other => {
                 self.pending_action = Some(other);
@@ -589,12 +611,12 @@ impl WaylandCompositor {
             kernel.fb.fill_rect(0, b * band_h, w, band_h, Color::rgb(r, g, bl));
         }
 
-        // Left-side clickable desktop icons
+        // Left-side clickable desktop icons (MATE / GhostBSD style)
         let desktop_icons = [
-            ("TERM", "Terminal", Color::rgb(42, 130, 198)),
-            ("DIR", "Files", Color::rgb(214, 162, 62)),
-            ("EDIT", "Editor", Color::rgb(78, 168, 112)),
-            ("MON", "SysMon", Color::rgb(142, 98, 196)),
+            ("TERM", "MATE Term", Color::rgb(42, 130, 198)),
+            ("CAJA", "Caja Files", Color::rgb(135, 168, 72)),
+            ("PLUMA", "Pluma Edit", Color::rgb(78, 168, 112)),
+            ("MON", "MATE Mon", Color::rgb(142, 98, 196)),
             ("SHM", "Plasma", Color::rgb(198, 76, 112)),
         ];
         for (idx, (badge, label, col)) in desktop_icons.iter().enumerate() {
@@ -718,9 +740,14 @@ impl WaylandCompositor {
         kernel.fb.fill_rect(0, panel_y, w, PANEL_H, Color::rgb(24, 30, 42));
         kernel.fb.fill_rect(0, panel_y + PANEL_H - 1, w, 1, Color::rgb(52, 66, 90));
 
-        // Launcher button
-        kernel.fb.fill_rect(6, panel_y + 4, 96, 22, Color::rgb(168, 48, 56));
-        kernel.fb.draw_text(14, panel_y + 7, "THZ-BSD", Color::rgb(252, 244, 244), None);
+        // Launcher button (Applications in MATE, THZ-BSD in others)
+        if self.wm_profile == WmProfile::Mate {
+            kernel.fb.fill_rect(6, panel_y + 4, 102, 22, Color::rgb(82, 128, 52));
+            kernel.fb.draw_text(13, panel_y + 7, "Applications", Color::rgb(246, 252, 242), None);
+        } else {
+            kernel.fb.fill_rect(6, panel_y + 4, 96, 22, Color::rgb(168, 48, 56));
+            kernel.fb.draw_text(14, panel_y + 7, "THZ-BSD", Color::rgb(252, 244, 244), None);
+        }
 
         // Workspaces 1..4
         for ws in 0..4 {

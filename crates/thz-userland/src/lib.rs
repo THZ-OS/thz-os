@@ -8,7 +8,7 @@ pub mod shell;
 pub mod utils;
 
 pub use init::run_init;
-pub use shell::{ShellAction, ShellExecResult, ShellSession};
+pub use shell::{AppLaunch, ShellAction, ShellExecResult, ShellSession};
 
 #[cfg(test)]
 mod tests {
@@ -98,5 +98,9 @@ mod tests {
         assert_eq!(fb_run.exit_code, 0);
         assert_eq!(fb_run.action, Some(ShellAction::StartWayland));
         assert_eq!(k.vfs.read_file("/etc/thz-wm.conf").unwrap(), b"fluxbox\n");
+
+        let caja = sh.execute_line("caja /etc", &mut k);
+        assert_eq!(caja.exit_code, 0);
+        assert!(matches!(caja.action, Some(ShellAction::LaunchApp(_))));
     }
 }

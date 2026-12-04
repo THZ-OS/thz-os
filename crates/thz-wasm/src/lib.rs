@@ -214,7 +214,7 @@ impl VmInstance {
                                     }
                                 }
                                 match res.action {
-                                    Some(ShellAction::StartWayland) => {
+                                    Some(ShellAction::StartWayland) | Some(ShellAction::LaunchApp(_)) => {
                                         if self.compositor.is_none() {
                                             self.compositor = Some(WaylandCompositor::new(k));
                                         }

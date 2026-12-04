@@ -150,6 +150,7 @@ impl TerminalClient {
         self.vt.write_str(&format!("\x1b[1;32m{}\x1b[0m", self.shell.prompt()));
 
         match res.action {
+            Some(ShellAction::LaunchApp(app)) => ClientAction::LaunchApp(app),
             Some(ShellAction::Reboot) => ClientAction::Reboot,
             Some(ShellAction::Halt) => ClientAction::Halt,
             _ => ClientAction::None,

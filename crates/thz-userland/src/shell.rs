@@ -11,8 +11,18 @@ use thz_kernel::{Kernel, Vfs};
 use crate::utils::run_utility;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AppLaunch {
+    Terminal,
+    Files(Option<String>),
+    Editor(Option<String>),
+    Sysmon,
+    ShmDemo,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShellAction {
     StartWayland,
+    LaunchApp(AppLaunch),
     Reboot,
     Halt,
 }

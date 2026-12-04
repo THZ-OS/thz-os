@@ -7,7 +7,7 @@ use thz_abi::Syscall;
 use thz_kernel::{Kernel, NodeKind, Signal, Vfs};
 
 use crate::manpages::get_manpage;
-use crate::shell::{ShellAction, ShellSession};
+use crate::shell::{AppLaunch, ShellAction, ShellSession};
 
 pub fn run_utility(
     cmd: &str,
@@ -729,6 +729,26 @@ pub fn run_utility(
             None,
         ),
         "wine" => run_wine(args, kernel, session),
+        "caja" | "thz-files" => {
+            let dir = args.first().map(|p| Vfs::normalize_path(&session.cwd, p));
+            (0, "Launching Caja File Manager...\n".into(), String::new(), Some(ShellAction::LaunchApp(AppLaunch::Files(dir))))
+        }
+        "pluma" | "thz-edit" => {
+            let file = args.first().map(|p| Vfs::normalize_path(&session.cwd, p));
+            (0, "Launching Pluma Text Editor...\n".into(), String::new(), Some(ShellAction::LaunchApp(AppLaunch::Editor(file))))
+        }
+        "mate-terminal" | "thz-term" => (
+            0,
+            "Launching MATE Terminal...\n".into(),
+            String::new(),
+            Some(ShellAction::LaunchApp(AppLaunch::Terminal)),
+        ),
+        "mate-system-monitor" | "thz-sysmon" => (
+            0,
+            "Launching MATE System Monitor...\n".into(),
+            String::new(),
+            Some(ShellAction::LaunchApp(AppLaunch::Sysmon)),
+        ),
         "winecfg" => {
             let cfg = kernel
                 .vfs

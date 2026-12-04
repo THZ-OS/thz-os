@@ -13,9 +13,12 @@ use thz_kernel::Kernel;
 
 use crate::protocol::WlShmPool;
 
+use thz_userland::AppLaunch;
+
 pub enum ClientAction {
     None,
     OpenFileInEditor(String),
+    LaunchApp(AppLaunch),
     SwitchVt(usize),
     Reboot,
     Halt,
