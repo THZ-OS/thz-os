@@ -41,8 +41,11 @@ A BSD-inspired operating system written in pure Rust (`no_std` + `alloc`), runni
 # Build dist/thz-bsd-1.0-amd64.iso and dist/thz-bsd-1.0-amd64-usb.img
 .\scripts\build-all.ps1
 
-# Optional: auto-create VirtualBox EFI VM
-.\scripts\create-vbox-vm.ps1 -Start
+# Create VirtualBox EFI VM (once)
+.\scripts\create-vbox-vm.ps1
+
+# Start existing VirtualBox EFI VM (auto-creates if missing; supports -Rebuild and -Type gui|headless|separate)
+.\scripts\run-vbox.ps1
 ```
 
 - **Physical PC:** Flash `dist/thz-bsd-1.0-amd64-usb.img` to a USB drive (e.g. Rufus / `dd`) and boot in UEFI mode (Secure Boot off).
