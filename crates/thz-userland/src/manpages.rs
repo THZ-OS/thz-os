@@ -88,6 +88,18 @@ pub fn get_manpage(topic: &str) -> Option<&'static str> {
                  Parses DOS MZ / PE32 / PE32+ headers, sections, and Win32 DLL\n\
                  import tables under /home/root/.wine/drive_c/.\n",
         ),
+        "forensics" | "triage" => Some(
+            "FORENSICS(8)            System Manager's Manual            FORENSICS(8)\n\n\
+             NAME\n    forensics - THZ-BSD Blue/Red Team & digital forensics suite\n\n\
+             COMMANDS\n\
+                 sha256sum <file>        Compute FIPS 180-4 SHA-256 hash\n\
+                 hexdump <file>          Canonical hex + ASCII dump\n\
+                 strings <file>          Extract printable ASCII strings\n\
+                 base64 [-d] <in>        Encode or decode Base64\n\
+                 forensics               Full VFS/proc/hash triage report\n\
+                 forensic-triage         Automated triage script\n\
+                 sec-audit               Security & sysctl audit\n",
+        ),
         _ => None,
     }
 }

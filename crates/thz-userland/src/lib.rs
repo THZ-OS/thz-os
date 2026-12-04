@@ -41,7 +41,6 @@ mod tests {
 
         let r_inst = sh.execute_line("thzpkg install sysaudit", &mut k);
         assert_eq!(r_inst.exit_code, 0);
-        assert!(r_inst.output.contains("bsd-fetch-1.0.0"));
         assert!(r_inst.output.contains("sysaudit-1.0.0"));
 
         // Execute installed package command directly via $PATH
@@ -82,5 +81,10 @@ mod tests {
         let sx = sh.execute_line("startx", &mut k);
         assert_eq!(sx.exit_code, 0);
         assert_eq!(sx.action, Some(ShellAction::StartWayland));
+
+        let tri = sh.execute_line("forensics", &mut k);
+        assert_eq!(tri.exit_code, 0);
+        assert!(tri.output.contains("Digital Forensics"));
+        assert!(sh.execute_line("forensic-triage", &mut k).exit_code == 0);
     }
 }

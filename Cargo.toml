@@ -12,6 +12,7 @@ members = [
     "crates/thz-pkgbuild",
     "crates/thz-win32",
     "crates/thz-arch",
+    "crates/thz-forensics",
 ]
 exclude = [
     "crates/thz-uefi",

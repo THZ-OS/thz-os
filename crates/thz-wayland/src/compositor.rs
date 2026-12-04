@@ -20,6 +20,7 @@ pub const TITLEBAR_H: i32 = 28;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WmProfile {
+    Mate,
     Openbox,
     I3,
     Fluxbox,
@@ -28,6 +29,7 @@ pub enum WmProfile {
 impl WmProfile {
     pub fn name(self) -> &'static str {
         match self {
+            WmProfile::Mate => "MATE",
             WmProfile::Openbox => "Openbox",
             WmProfile::I3 => "i3",
             WmProfile::Fluxbox => "Fluxbox",
@@ -36,14 +38,16 @@ impl WmProfile {
 
     pub fn next(self) -> Self {
         match self {
+            WmProfile::Mate => WmProfile::Openbox,
             WmProfile::Openbox => WmProfile::I3,
             WmProfile::I3 => WmProfile::Fluxbox,
-            WmProfile::Fluxbox => WmProfile::Openbox,
+            WmProfile::Fluxbox => WmProfile::Mate,
         }
     }
 
     pub fn from_str(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
+            "mate" | "ghostbsd" => Some(WmProfile::Mate),
             "openbox" | "labwc" => Some(WmProfile::Openbox),
             "i3" | "i3wm" | "sway" => Some(WmProfile::I3),
             "fluxbox" => Some(WmProfile::Fluxbox),
@@ -82,7 +86,7 @@ pub struct WaylandCompositor {
 
 impl WaylandCompositor {
     pub fn new(kernel: &mut Kernel) -> Self {
-        let _ = kernel.vfs.write_file("/etc/thz-wm.conf", b"openbox\n", 0o644, kernel.epoch_secs() * 1000);
+        let _ = kernel.vfs.write_file("/etc/thz-wm.conf", b"mate\n", 0o644, kernel.epoch_secs() * 1000);
         let mut comp = Self {
             display: WlDisplay { id: 1 },
             registry: WlRegistry::default(),
@@ -98,7 +102,7 @@ impl WaylandCompositor {
             next_obj_id: 10,
             drag_mode: DragMode::None,
             prev_buttons: 0,
-            wm_profile: WmProfile::Openbox,
+            wm_profile: WmProfile::Mate,
             pending_action: None,
         };
         // Launch default desktop apps: Terminal + System Monitor (leaving left desktop icons visible)
@@ -306,7 +310,54 @@ impl WaylandCompositor {
             return;
         }
 
-        // Panel bar clicks (top in Openbox/i3, bottom in Fluxbox)
+        // MATE bottom taskbar clicks (Show Desktop, window list, workspace pager)
+        if self.wm_profile == WmProfile::Mate && self.seat.pointer_y >= kernel.fb.height as i32 - 28 {
+            let w = kernel.fb.width as i32;
+            if (6..64).contains(&self.seat.pointer_x) {
+                let any_visible = self
+                    .windows
+                    .iter()
+                    .any(|win| win.toplevel.workspace == self.active_workspace && !win.toplevel.minimized);
+                for win in &mut self.windows {
+                    if win.toplevel.workspace == self.active_workspace {
+                        win.toplevel.minimized = any_visible;
+                    }
+                }
+                return;
+            }
+            // Workspace pager on bottom right
+            let pager_x0 = w - 126;
+            if self.seat.pointer_x >= pager_x0 && self.seat.pointer_x < w - 6 {
+                let ws = ((self.seat.pointer_x - pager_x0) / 30) as usize;
+                if ws < 4 {
+                    self.active_workspace = ws;
+                }
+                return;
+            }
+            // Window list buttons (x: 72..pager_x0)
+            let mut bx = 72;
+            let mut clicked_idx = None;
+            for (idx, win) in self.windows.iter().enumerate() {
+                if win.toplevel.workspace != self.active_workspace {
+                    continue;
+                }
+                if self.seat.pointer_x >= bx && self.seat.pointer_x < bx + 136 {
+                    clicked_idx = Some(idx);
+                    break;
+                }
+                bx += 142;
+            }
+            if let Some(idx) = clicked_idx {
+                if self.windows[idx].toplevel.focused && !self.windows[idx].toplevel.minimized {
+                    self.windows[idx].toplevel.minimized = true;
+                } else {
+                    self.focus_window_idx(idx);
+                }
+            }
+            return;
+        }
+
+        // Panel bar clicks (top in MATE/Openbox/i3, bottom in Fluxbox)
         let panel_y = if self.wm_profile == WmProfile::Fluxbox {
             kernel.fb.height as i32 - PANEL_H
         } else {
@@ -398,6 +449,11 @@ impl WaylandCompositor {
                     let removed = self.windows.remove(last_idx);
                     kernel.procs.kill_by_command(&removed.toplevel.app_id);
                     kernel.wayland_clients = self.windows.len() as u32;
+                    return;
+                }
+                // Minimize button [_]
+                if self.seat.pointer_x >= sx + sw - 76 && self.seat.pointer_x < sx + sw - 52 {
+                    self.windows[last_idx].toplevel.minimized = true;
                     return;
                 }
                 // Maximize button [+]
@@ -609,7 +665,10 @@ impl WaylandCompositor {
                 .fb
                 .draw_text(sx + 10, sy + 6, &win.toplevel.title, Color::rgb(235, 240, 248), None);
 
-            // Maximize [+] & Close [X] buttons
+            // Minimize [_], Maximize [+] & Close [X] buttons
+            kernel.fb.fill_rect(sx + sw - 75, sy + 5, 20, 18, Color::rgb(48, 64, 88));
+            kernel.fb.draw_text(sx + sw - 69, sy + 6, "_", Color::rgb(230, 236, 244), None);
+
             kernel.fb.fill_rect(sx + sw - 50, sy + 5, 20, 18, Color::rgb(54, 72, 98));
             kernel.fb.draw_text(sx + sw - 44, sy + 6, "+", Color::rgb(230, 236, 244), None);
 
@@ -694,6 +753,47 @@ impl WaylandCompositor {
         kernel
             .fb
             .draw_text(w - (stats.len() as i32 * 8) - 12, panel_y + 7, &stats, Color::rgb(176, 192, 214), None);
+
+        // MATE bottom taskbar (Show Desktop, window list, workspace pager)
+        if self.wm_profile == WmProfile::Mate {
+            let by = h - 28;
+            kernel.fb.fill_rect(0, by, w, 28, Color::rgb(22, 28, 39));
+            kernel.fb.fill_rect(0, by, w, 1, Color::rgb(52, 66, 90));
+
+            kernel.fb.fill_rect(6, by + 3, 58, 22, Color::rgb(42, 60, 84));
+            kernel.fb.draw_text(14, by + 6, "Desk", Color::rgb(230, 238, 248), None);
+
+            let mut bx = 72;
+            let pager_x0 = w - 126;
+            for win in &self.windows {
+                if win.toplevel.workspace != self.active_workspace || bx + 136 >= pager_x0 {
+                    continue;
+                }
+                let bg = if win.toplevel.focused && !win.toplevel.minimized {
+                    Color::rgb(56, 96, 148)
+                } else {
+                    Color::rgb(34, 42, 56)
+                };
+                kernel.fb.fill_rect(bx, by + 3, 136, 22, bg);
+                let mut label = win.toplevel.app_id.clone();
+                if label.len() > 15 {
+                    label.truncate(15);
+                }
+                kernel.fb.draw_text(bx + 8, by + 6, &label, Color::rgb(232, 238, 246), None);
+                bx += 142;
+            }
+
+            for ws in 0..4 {
+                let px = pager_x0 + (ws as i32) * 30;
+                let bg = if ws == self.active_workspace {
+                    Color::rgb(64, 112, 176)
+                } else {
+                    Color::rgb(36, 44, 58)
+                };
+                kernel.fb.fill_rect(px, by + 3, 26, 22, bg);
+                kernel.fb.draw_text(px + 9, by + 6, &format!("{}", ws + 1), Color::rgb(235, 240, 248), None);
+            }
+        }
 
         // Launcher dropdown
         if self.launcher_open {

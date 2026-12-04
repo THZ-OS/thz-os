@@ -654,6 +654,80 @@ pub fn run_utility(
         "reboot" => (0, "Rebooting THZ-BSD...\n".into(), String::new(), Some(ShellAction::Reboot)),
         "halt" | "poweroff" => (0, "Halting system.\n".into(), String::new(), Some(ShellAction::Halt)),
         "thzpkg" | "pkg" => run_thzpkg(args, kernel, session),
+        "sha256sum" => {
+            let Some(file) = args.first() else {
+                return (1, String::new(), "usage: sha256sum <file>\n".into(), None);
+            };
+            let abs = Vfs::normalize_path(&session.cwd, file);
+            match kernel.vfs.read_file(&abs) {
+                Ok(b) => (0, format!("{}  {}\n", thz_forensics::sha256_hex(&b), file), String::new(), None),
+                Err(e) => (1, String::new(), format!("sha256sum: {}: {}\n", file, e), None),
+            }
+        }
+        "hexdump" | "xxd" => {
+            let Some(file) = args.first() else {
+                return (1, String::new(), format!("usage: {} <file>\n", cmd), None);
+            };
+            let abs = Vfs::normalize_path(&session.cwd, file);
+            match kernel.vfs.read_file(&abs) {
+                Ok(b) => (0, thz_forensics::hexdump(&b, 1024), String::new(), None),
+                Err(e) => (1, String::new(), format!("{}: {}: {}\n", cmd, file, e), None),
+            }
+        }
+        "strings" => {
+            let Some(file) = args.first() else {
+                return (1, String::new(), "usage: strings <file>\n".into(), None);
+            };
+            let abs = Vfs::normalize_path(&session.cwd, file);
+            match kernel.vfs.read_file(&abs) {
+                Ok(b) => {
+                    let list = thz_forensics::extract_strings(&b, 4);
+                    let mut out = list.join("\n");
+                    if !out.is_empty() {
+                        out.push('\n');
+                    }
+                    (0, out, String::new(), None)
+                }
+                Err(e) => (1, String::new(), format!("strings: {}: {}\n", file, e), None),
+            }
+        }
+        "base64" => {
+            let decode = args.first().map(|s| s.as_str()) == Some("-d");
+            let arg = if decode { args.get(1) } else { args.first() };
+            let input_bytes = if let Some(a) = arg {
+                let abs = Vfs::normalize_path(&session.cwd, a);
+                kernel.vfs.read_file(&abs).unwrap_or_else(|_| a.as_bytes().to_vec())
+            } else {
+                stdin.as_bytes().to_vec()
+            };
+            if decode {
+                let s = String::from_utf8_lossy(&input_bytes);
+                match thz_forensics::base64_decode(&s) {
+                    Ok(dec) => (0, String::from_utf8_lossy(&dec).to_string(), String::new(), None),
+                    Err(e) => (1, String::new(), format!("base64: {}\n", e), None),
+                }
+            } else {
+                (0, format!("{}\n", thz_forensics::base64_encode(&input_bytes)), String::new(), None)
+            }
+        }
+        "forensics" | "triage" => (0, thz_forensics::forensic_triage(kernel), String::new(), None),
+        "ifconfig" => (
+            0,
+            "lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384\n\
+             \tinet 127.0.0.1 netmask 0xff000000\n\
+             \tstatus: virtualized (no external NIC attached in sandbox/UEFI)\n".into(),
+            String::new(),
+            None,
+        ),
+        "netstat" => (
+            0,
+            "Active local sockets (THZ-BSD):\n\
+             Proto  Local Address         State\n\
+             unix   /var/run/wayland-0    LISTENING\n\
+             lo0    127.0.0.1:0           LOOPBACK\n".into(),
+            String::new(),
+            None,
+        ),
         "wine" => run_wine(args, kernel, session),
         "winecfg" => {
             let cfg = kernel
@@ -666,7 +740,7 @@ pub fn run_utility(
         "thz-wm" => {
             let arg = args.first().map(|s| s.as_str()).unwrap_or("status");
             match arg {
-                "openbox" | "i3" | "fluxbox" => {
+                "mate" | "openbox" | "i3" | "fluxbox" => {
                     let _ = kernel.vfs.write_file(
                         "/etc/thz-wm.conf",
                         format!("{}\n", arg).as_bytes(),
@@ -680,8 +754,8 @@ pub fn run_utility(
                         .vfs
                         .read_file("/etc/thz-wm.conf")
                         .map(|b| String::from_utf8_lossy(&b).trim().to_string())
-                        .unwrap_or_else(|_| "openbox".into());
-                    (0, format!("Active WM: {} (available: openbox, i3, fluxbox)\n", cur), String::new(), None)
+                        .unwrap_or_else(|_| "mate".into());
+                    (0, format!("Active WM: {} (available: mate, openbox, i3, fluxbox)\n", cur), String::new(), None)
                 }
             }
         }
@@ -711,10 +785,11 @@ pub fn run_utility(
             let out = "THZ-BSD /bin/sh built-in & userland utilities:\n\
                        Files:    ls cd pwd cat echo mkdir rmdir rm cp mv touch stat chmod ln find tree grep head tail wc sort uniq df mount\n\
                        System:   uname sysctl dmesg ps top vmstat free kill uptime date id whoami hostname env export unset clear history\n\
+                       System:   uname sysctl dmesg ps top vmstat free kill uptime date id whoami hostname env export unset clear history\n\
+                       Sec/Dev:  sha256sum hexdump strings base64 forensics ifconfig netstat wine winecfg\n\
                        Packages: thzpkg [avail|search|install|convert|remove|list|info|verify|pack]\n\
-                       Win32:    wine [--info] <file.exe> | winecfg\n\
-                       Desktop:  thz-wm [openbox|i3|fluxbox|status] | kbdmap [br-abnt2|us] | startwayland | reboot | halt\n\
-                       Docs:     man [thz-bsd|sh|sysctl|wayland|hier|vt|loader|thzpkg|wine]\n";
+                       Desktop:  thz-wm [mate|openbox|i3|fluxbox|status] | kbdmap [br-abnt2|us] | startx | reboot | halt\n\
+                       Docs:     man [thz-bsd|sh|sysctl|wayland|hier|vt|loader|thzpkg|wine|forensics]\n";
             (0, out.into(), String::new(), None)
         }
         _ => (127, String::new(), format!("{}: command not found\n", cmd), None),

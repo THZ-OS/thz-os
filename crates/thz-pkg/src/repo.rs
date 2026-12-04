@@ -106,6 +106,61 @@ pub fn seed_builtin_repo(vfs: &mut Vfs, now_ms: u64) -> usize {
                 },
             ],
         },
+        ThzPkg {
+            manifest: PkgManifest {
+                name: "forensic-kit".into(),
+                version: "1.0.0".into(),
+                arch: "noarch".into(),
+                description: "Digital forensics & Blue-Team triage playbook".into(),
+                maintainer: "THZ-BSD SecTeam".into(),
+                license: "BSD-2-Clause".into(),
+                depends: vec![],
+            },
+            files: vec![
+                PkgFile {
+                    path: "/usr/local/bin/forensic-triage".into(),
+                    mode: 0o755,
+                    data: b"#!/bin/sh\nforensics\necho \"--- PE32 System32 Hash ---\"\nsha256sum /home/root/.wine/drive_c/windows/system32/hello.exe\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/usr/share/doc/forensic-kit/PLAYBOOK.txt".into(),
+                    mode: 0o644,
+                    data: b"THZ-BSD Forensics Playbook:\n1. forensics (live VFS/proc/hash triage)\n2. sha256sum <file>\n3. hexdump <file> | head -n 20\n4. strings <file>\n5. wine --info <file.exe>\n".to_vec(),
+                },
+            ],
+        },
+        ThzPkg {
+            manifest: PkgManifest {
+                name: "sec-audit".into(),
+                version: "1.0.0".into(),
+                arch: "noarch".into(),
+                description: "Blue/Red Team configuration & sysctl security auditor".into(),
+                maintainer: "THZ-BSD SecTeam".into(),
+                license: "BSD-2-Clause".into(),
+                depends: vec![],
+            },
+            files: vec![PkgFile {
+                path: "/usr/local/bin/sec-audit".into(),
+                mode: 0o755,
+                data: b"#!/bin/sh\necho \"=== THZ-BSD Security Audit ===\"\nsysctl net.inet.ip.forwarding kern.hostname hw.arch_tier\ncat /etc/passwd\nifconfig\n".to_vec(),
+            }],
+        },
+        ThzPkg {
+            manifest: PkgManifest {
+                name: "dev-toolkit".into(),
+                version: "1.0.0".into(),
+                arch: "noarch".into(),
+                description: "Developer environment & package inspection helpers".into(),
+                maintainer: "THZ-BSD Ports".into(),
+                license: "BSD-2-Clause".into(),
+                depends: vec![],
+            },
+            files: vec![PkgFile {
+                path: "/usr/local/bin/devcheck".into(),
+                mode: 0o755,
+                data: b"#!/bin/sh\necho \"=== THZ-BSD Developer Check ===\"\nuname -a\nthzpkg list\nthz-wm status\nkbdmap status\n".to_vec(),
+            }],
+        },
     ];
 
     let mut count = 0usize;
