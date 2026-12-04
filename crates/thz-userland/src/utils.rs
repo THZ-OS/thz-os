@@ -729,25 +729,31 @@ pub fn run_utility(
             None,
         ),
         "wine" => run_wine(args, kernel, session),
-        "caja" | "thz-files" => {
+        "thz-files" => {
             let dir = args.first().map(|p| Vfs::normalize_path(&session.cwd, p));
-            (0, "Launching Caja File Manager...\n".into(), String::new(), Some(ShellAction::LaunchApp(AppLaunch::Files(dir))))
+            (0, "Launching thz-files...\n".into(), String::new(), Some(ShellAction::LaunchApp(AppLaunch::Files(dir))))
         }
-        "pluma" | "thz-edit" => {
+        "thz-edit" => {
             let file = args.first().map(|p| Vfs::normalize_path(&session.cwd, p));
-            (0, "Launching Pluma Text Editor...\n".into(), String::new(), Some(ShellAction::LaunchApp(AppLaunch::Editor(file))))
+            (0, "Launching thz-edit...\n".into(), String::new(), Some(ShellAction::LaunchApp(AppLaunch::Editor(file))))
         }
-        "mate-terminal" | "thz-term" => (
+        "thz-term" => (
             0,
-            "Launching MATE Terminal...\n".into(),
+            "Launching thz-term...\n".into(),
             String::new(),
             Some(ShellAction::LaunchApp(AppLaunch::Terminal)),
         ),
-        "mate-system-monitor" | "thz-sysmon" => (
+        "thz-sysmon" => (
             0,
-            "Launching MATE System Monitor...\n".into(),
+            "Launching thz-sysmon...\n".into(),
             String::new(),
             Some(ShellAction::LaunchApp(AppLaunch::Sysmon)),
+        ),
+        "thz-shm-demo" => (
+            0,
+            "Launching thz-shm-demo...\n".into(),
+            String::new(),
+            Some(ShellAction::LaunchApp(AppLaunch::ShmDemo)),
         ),
         "winecfg" => {
             let cfg = kernel
@@ -760,22 +766,22 @@ pub fn run_utility(
         "thz-wm" => {
             let arg = args.first().map(|s| s.as_str()).unwrap_or("status");
             match arg {
-                "mate" | "openbox" | "i3" | "fluxbox" => {
+                "desktop" | "floating" | "tiling" | "compact" | "mate" | "openbox" | "i3" | "fluxbox" => {
                     let _ = kernel.vfs.write_file(
                         "/etc/thz-wm.conf",
                         format!("{}\n", arg).as_bytes(),
                         0o644,
                         ts,
                     );
-                    (0, format!("Switched Wayland WM profile to '{}'\n", arg), String::new(), None)
+                    (0, format!("Switched Wayland WM layout to '{}'\n", arg), String::new(), None)
                 }
                 _ => {
                     let cur = kernel
                         .vfs
                         .read_file("/etc/thz-wm.conf")
                         .map(|b| String::from_utf8_lossy(&b).trim().to_string())
-                        .unwrap_or_else(|_| "mate".into());
-                    (0, format!("Active WM: {} (available: mate, openbox, i3, fluxbox)\n", cur), String::new(), None)
+                        .unwrap_or_else(|_| "desktop".into());
+                    (0, format!("Active WM: {} (available: desktop, floating, tiling, compact)\n", cur), String::new(), None)
                 }
             }
         }

@@ -19,10 +19,9 @@ pub fn run_init(kernel: &mut Kernel) {
     thz_win32::init_wine_prefix(&mut kernel.vfs, ts);
     kernel.log_dmesg("wine0: initialized Win32 prefix at /home/root/.wine");
 
-    // Idempotent first-boot bootstrap: install MATE, Fluxbox, dev & forensics if missing
+    // Idempotent first-boot bootstrap: install THZ-Desktop, dev & forensics if missing
     let bootstrap_pkgs = [
-        "mate-desktop",
-        "fluxbox",
+        "thz-desktop",
         "bsd-fetch",
         "forensic-kit",
         "sec-audit",
@@ -38,7 +37,7 @@ pub fn run_init(kernel: &mut Kernel) {
         }
     }
     if kernel.vfs.stat("/etc/thz-wm.conf").is_err() {
-        let _ = kernel.vfs.write_file("/etc/thz-wm.conf", b"mate\n", 0o644, ts);
+        let _ = kernel.vfs.write_file("/etc/thz-wm.conf", b"desktop\n", 0o644, ts);
     }
     let _ = kernel
         .vfs

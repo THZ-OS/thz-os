@@ -87,20 +87,12 @@ mod tests {
         assert!(tri.output.contains("Digital Forensics"));
         assert!(sh.execute_line("forensic-triage", &mut k).exit_code == 0);
 
-        // Verify MATE and Fluxbox packages were bootstrapped with real files & configs
-        assert!(k.vfs.stat("/usr/local/bin/mate-session").is_ok());
-        assert!(k.vfs.stat("/etc/xdg/mate/panel.conf").is_ok());
-        assert!(k.vfs.stat("/usr/local/bin/fluxbox").is_ok());
-        assert!(k.vfs.stat("/home/root/.fluxbox/init").is_ok());
+        // Verify thz-desktop package was bootstrapped with real files & configs
+        assert!(k.vfs.stat("/etc/xdg/thz-desktop/panel.conf").is_ok());
+        assert!(k.vfs.stat("/usr/local/share/wayland-sessions/thz-desktop.desktop").is_ok());
 
-        k.active_vt = 0;
-        let fb_run = sh.execute_line("startfluxbox", &mut k);
-        assert_eq!(fb_run.exit_code, 0);
-        assert_eq!(fb_run.action, Some(ShellAction::StartWayland));
-        assert_eq!(k.vfs.read_file("/etc/thz-wm.conf").unwrap(), b"fluxbox\n");
-
-        let caja = sh.execute_line("caja /etc", &mut k);
-        assert_eq!(caja.exit_code, 0);
-        assert!(matches!(caja.action, Some(ShellAction::LaunchApp(_))));
+        let files_cmd = sh.execute_line("thz-files /etc", &mut k);
+        assert_eq!(files_cmd.exit_code, 0);
+        assert!(matches!(files_cmd.action, Some(ShellAction::LaunchApp(_))));
     }
 }

@@ -56,7 +56,7 @@ mod tests {
     fn repo_dependency_install_and_reverse_dep_removal() {
         let mut k = Kernel::boot(BootInfo::default(), 1000.0);
         let seeded = seed_builtin_repo(&mut k.vfs, 2000);
-        assert_eq!(seeded, 13);
+        assert_eq!(seeded, 12);
 
         // Installing sysaudit must auto-install bsd-fetch
         let installed = install_from_repo(&mut k.vfs, "sysaudit", 3000).unwrap();
