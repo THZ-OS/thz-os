@@ -1,5 +1,7 @@
 //! Minimal pure-Rust UEFI 2.x FFI bindings (`extern "efiapi"`).
 
+#![allow(dead_code)]
+
 use core::ffi::c_void;
 
 pub type Handle = *mut c_void;
