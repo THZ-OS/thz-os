@@ -22,7 +22,11 @@ if [ -n "$PKGS" ]; then
 fi
 
 echo "=== [2/6] Applying THZ-BSD overlay configurations ==="
-cp -R "$OVERLAY_DIR/"* /
+if [ -f "$SCRIPT_DIR/overlay.tar" ]; then
+    tar -xf "$SCRIPT_DIR/overlay.tar" -C /
+else
+    cp -R "$OVERLAY_DIR/"* /
+fi
 chmod +x /usr/local/bin/thz-linux /usr/local/sbin/thz-bootstrap-linux
 
 echo "=== [3/6] Merging rc.conf.thz ==="

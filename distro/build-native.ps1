@@ -61,7 +61,9 @@ New-Item -ItemType Directory -Force -Path $SeedStage | Out-Null
 
 Copy-Item -Force (Join-Path $PSScriptRoot "provision.sh") $SeedStage
 Copy-Item -Force (Join-Path $PSScriptRoot "packages.txt") $SeedStage
-Copy-Item -Recurse -Force (Join-Path $PSScriptRoot "overlay") $SeedStage
+$OverlayTar = Join-Path $SeedStage "overlay.tar"
+& tar.exe -cf $OverlayTar -C (Join-Path $PSScriptRoot "overlay") .
+if ($LASTEXITCODE -ne 0) { throw "Failed to create overlay.tar" }
 
 $MetaData = "instance-id: thz-bsd-native-1`nlocal-hostname: thz-bsd`n"
 $UserData = @"
@@ -72,10 +74,9 @@ runcmd:
 [System.IO.File]::WriteAllText((Join-Path $SeedStage "meta-data"), $MetaData)
 [System.IO.File]::WriteAllText((Join-Path $SeedStage "user-data"), $UserData)
 
-$wslStage = ConvertTo-WslPath $SeedStage
-$wslIso = ConvertTo-WslPath $SeedIso
-& wsl sh -c "if ! command -v genisoimage >/dev/null 2>&1 && ! command -v xorriso >/dev/null 2>&1; then sudo apt-get update && sudo apt-get install -y genisoimage; fi; if command -v genisoimage >/dev/null 2>&1; then genisoimage -output '$wslIso' -volid cidata -joliet -rock '$wslStage'; else xorriso -as mkisofs -o '$wslIso' -V cidata -J -R '$wslStage'; fi"
-if ($LASTEXITCODE -ne 0) { throw "Failed to build cidata seed ISO in WSL" }
+Write-Host "Building cidata seed ISO with thz-mkimage..." -ForegroundColor Cyan
+& cargo run --manifest-path (Join-Path $RepoRoot "Cargo.toml") -p thz-mkimage --release -- --cidata $SeedStage --out $SeedIso
+if ($LASTEXITCODE -ne 0) { throw "Failed to build cidata seed ISO with thz-mkimage" }
 
 if (-not $SkipProvision) {
     Write-Host "Booting QEMU to provision THZ-BSD Native (Wayland, MATE, Fluxbox, LibreOffice, Linuxulator)..." -ForegroundColor Green
