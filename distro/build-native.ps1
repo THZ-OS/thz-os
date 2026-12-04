@@ -1,6 +1,6 @@
-# Automated THZ-BSD Native (FreeBSD 14.2-RELEASE + Linuxulator) Image Builder
+# Automated THZ-BSD Native (FreeBSD 15.1-RELEASE + Linuxulator) Image Builder
 param(
-    [string]$Release = "14.5-RELEASE",
+    [string]$Release = "15.1-RELEASE",
     [ValidateSet("ufs", "zfs")]
     [string]$Fs = "ufs",
     [string]$ImageSize = "20G",

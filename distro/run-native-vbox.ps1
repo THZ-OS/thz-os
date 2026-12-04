@@ -1,4 +1,4 @@
-# Create (if missing) and start THZ-BSD Native (FreeBSD 14.2 + Linuxulator) in VirtualBox
+# Create (if missing) and start THZ-BSD Native (FreeBSD 15.1 + Linuxulator) in VirtualBox
 param(
     [string]$VmName = "THZ-BSD-Native",
     [int]$MemoryMb = 4096,

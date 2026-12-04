@@ -1,5 +1,5 @@
 #!/bin/sh
-# THZ-BSD Native Provisioner — runs inside FreeBSD 14.2-RELEASE (amd64)
+# THZ-BSD Native Provisioner — runs inside FreeBSD 15.1-RELEASE (amd64)
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

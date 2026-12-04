@@ -1,4 +1,4 @@
-# ADR-0008: THZ-BSD Native (FreeBSD 14.2 + Linuxulator) & Edge (WASM) Split
+# ADR-0008: THZ-BSD Native (FreeBSD 15.1 + Linuxulator) & Edge (WASM) Split
 
 - **Status:** Accepted
 - **Date:** 2026-12-04

@@ -1,4 +1,4 @@
-# Launch THZ-BSD Native (FreeBSD 14.2 + Linuxulator) in QEMU
+# Launch THZ-BSD Native (FreeBSD 15.1 + Linuxulator) in QEMU
 param(
     [int]$MemoryMb = 4096,
     [int]$Cpus = 2
