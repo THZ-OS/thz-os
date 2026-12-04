@@ -9,6 +9,15 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+function ConvertTo-WslPath([string]$WinPath) {
+    $norm = $WinPath -replace '\\', '/'
+    if ($norm -match '^([A-Za-z]):/(.*)$') {
+        return "/mnt/$($Matches[1].ToLower())/$($Matches[2])"
+    }
+    return $norm
+}
+
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $CacheDir = Join-Path $PSScriptRoot "cache"
 $DistDir = Join-Path $RepoRoot "dist"
@@ -34,8 +43,8 @@ if ($ForceRedownload -or -not (Test-Path $XzPath)) {
 
 if ($ForceRedownload -or -not (Test-Path $BaseQcow)) {
     Write-Host "Decompressing .qcow2.xz via WSL..." -ForegroundColor Cyan
-    $wslXz = (& wsl wslpath -u $XzPath).Trim()
-    $wslBase = (& wsl wslpath -u $BaseQcow).Trim()
+    $wslXz = ConvertTo-WslPath $XzPath
+    $wslBase = ConvertTo-WslPath $BaseQcow
     & wsl sh -c "xz -dc '$wslXz' > '$wslBase'"
     if ($LASTEXITCODE -ne 0) { throw "Failed to decompress $XzPath via WSL xz" }
 }
@@ -63,8 +72,8 @@ runcmd:
 [System.IO.File]::WriteAllText((Join-Path $SeedStage "meta-data"), $MetaData)
 [System.IO.File]::WriteAllText((Join-Path $SeedStage "user-data"), $UserData)
 
-$wslStage = (& wsl wslpath -u $SeedStage).Trim()
-$wslIso = (& wsl wslpath -u $SeedIso).Trim()
+$wslStage = ConvertTo-WslPath $SeedStage
+$wslIso = ConvertTo-WslPath $SeedIso
 & wsl sh -c "if ! command -v genisoimage >/dev/null 2>&1 && ! command -v xorriso >/dev/null 2>&1; then sudo apt-get update && sudo apt-get install -y genisoimage; fi; if command -v genisoimage >/dev/null 2>&1; then genisoimage -output '$wslIso' -volid cidata -joliet -rock '$wslStage'; else xorriso -as mkisofs -o '$wslIso' -V cidata -J -R '$wslStage'; fi"
 if ($LASTEXITCODE -ne 0) { throw "Failed to build cidata seed ISO in WSL" }
 
