@@ -15,10 +15,12 @@ THZ-BSD already provides a pure-Rust `no_std` + `alloc` kernel, VFS, `.thzpkg` p
    - Clean-room `x86`/`x86_64` disassembler (`disassemble_x86`) and static recompilation Rust stub generator (`generate_recomp_stub`).
    - Exposed via `thz-re` CLI and `ReClient` Wayland GUI (`+RE` button, `RE` desktop icon).
 
-2. **Native `THZ-LANG` Compiler & Bytecode VM (`crates/thz-lang`):**
-   - Case-insensitive lexer, recursive-descent parser, and stack-machine bytecode VM supporting `PROGRAMA`, `METADADOS_ARQUITETURA`, `ESTRUTURA`, `REGRA_NEGOCIO`, `CONTRATO_ENTRADA`/`EXIGE`, `CONTRATO_SAIDA`/`GARANTE`, `OPERACAO`, `CRIAR`, `USAR_BLOCO_MEMORIA`, loops, and step-budgeted execution.
-   - `ThzHost` trait bridges `THZIO`, `THZSECURITY`, and `THZCONFIG` directly to kernel VFS, SHA-256, and `sysctl`.
-   - Integrated into `thz` CLI (`run`, `check`, `disasm`, `eval`) and `thz-edit` (`[Run .thz]` / `Ctrl+R` + token syntax highlighting).
+2. **Native `THZ-LANG` Compiler & Execution Engine (`crates/thz-lang`, Upstream Conformance v2.4 / v3.0 / v4):**
+   - **Exact Fixed-Point & Domain Types:** `DecimalFixo` (`i128` scaled integer with Banker's `HALF_EVEN` rounding, zero IEEE-754 floats), `Monetario`, `DataThz`/`DataHoraThz` (Howard Hinnant `no_std` calendar), and reference-shared `ValorThz` (`Rc<RefCell<...>>` for records and slices).
+   - **Triple Surface Syntax & Dual-Dialect:** Structural (`INICIO..FIM`), Curly-Brace (`{ ... }`), and THZ-LANG 4 `SintaxeEnxuta` (4-space indentation, `:`, `:=`, `->`, `f"..."` interpolation, top-level auto-encapsulation), with `lang ptbr` / `lang enus` purity checks.
+   - **Contracts, DDD, Idempotency & LINQ:** `ESTRUTURA` `INVARIANTE` (on `CRIAR` and field mutation), `EXIGE`/`GARANTE` with universal `∀` quantification over `FATIA[Registro]`, `RESULTADO[T, E]` + `FALHAR_COM` + `ESCOLHA/CASO_RESULTADO`, `IDEMPOTENTE` O(1) memoization, `CONSULTAR ... ONDE ... ORDENAR_POR ... PULAR ... LIMITE`, `TENTE/CAPTURE`, `USAR_BLOCO_MEMORIA`, and embedded `BLOCO_COBOL` (`COBOL.*` with `LINKAGE` write-back).
+   - **Stdlib & Tooling:** `TEXTO`, `MATEMATICA`, `DATA`, `FATIA`, `ARQUIVO`/`DIRETORIO`, `CONFIG`, `SEGURANCA` (SHA-256, SHA-512, HMAC-SHA256, ChaCha20, cofre), `ESTATISTICA`, `DADOS`, `BRASIL`, `MENSAGERIA`, `BANCO` (in-memory/VFS), plus `thz run/check/fmt/audit/doc/ir/eval/gui/version`.
+   - **Explicit Platform Limitations (`ThzError::PlatformLimitation`):** `WEBVIEW.*`, external TCP database URLs (`jdbc:`/`postgres://`/`mysql://`), `thz build-aot` (LLVM/GraalVM), and `thz agent` (external LLM API) fail cleanly with `PlatformLimitation` inside bare-metal UEFI and sandboxed WASM.
 
 3. **Digital Forensics v2 (`crates/thz-forensics`):**
    - `carve`: magic-byte file carver for `PNG`, `JPEG`, `PDF`, `ZIP`, `SQLite3`, `PE32`, and `ELF`.

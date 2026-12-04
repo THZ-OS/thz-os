@@ -50,7 +50,7 @@ pub fn run_init(kernel: &mut Kernel) {
         let sample_thz = b"PROGRAMA AuditoriaSeguranca\n\n\
 METADADOS_ARQUITETURA\n\
     DOMINIO: \"CyberSecurity\"\n\
-    VERSAO: \"1.0.0\"\n\
+    VERSAO: \"3.0.0\"\n\
 FIM_METADADOS\n\n\
 ESTRUTURA Alvo\n\
     caminho : TEXTO\n\
@@ -63,17 +63,41 @@ REGRA_NEGOCIO TriagemSistema\n\
     FIM_CONTRATO_ENTRADA\n\
     OPERACAO Auditar(limite: INTEIRO32) : Alvo\n\
     INICIO\n\
-        VARIAVEL arch : TEXTO <- THZCONFIG.sysctl(\"hw.machine\")\n\
-        VARIAVEL h : TEXTO <- THZSECURITY.sha256(\"THZ-BSD:\" + arch)\n\
+        VARIAVEL arch : TEXTO <- CONFIG.obter(\"hw.machine\", \"amd64\")\n\
+        VARIAVEL h : TEXTO <- SEGURANCA.sha256(\"THZ-BSD:\" + arch)\n\
         EXIBA \"[THZ-LANG] Arch=\" + arch + \" | Limit=\" + limite\n\
         EXIBA \"[THZ-LANG] SHA256=\" + h\n\
         RETORNE CRIAR Alvo(caminho: \"/etc/rc\", sha256: h)\n\
     FIM\n\
 FIM_REGRA_NEGOCIO\n\n\
-VARIAVEL r <- Auditar(1)\n\
-EXIBA \"Concluido: \" + r\n\
+PROCEDIMENTO Principal()\n\
+INICIO\n\
+    VARIAVEL r : Alvo <- Auditar(1)\n\
+    EXIBA \"Concluido: \" + r\n\
+FIM\n\
 FIM_PROGRAMA\n";
         let _ = kernel.vfs.write_file("/home/root/auditoria.thz", sample_thz, 0o644, ts);
+    }
+    let _ = kernel.vfs.mkdir_p("/usr/share/thz-lang/exemplos", 0o755, ts);
+    if kernel.vfs.stat("/usr/share/thz-lang/exemplos/01_enxuta.thz").is_err() {
+        let _ = kernel.vfs.write_file(
+            "/usr/share/thz-lang/exemplos/01_enxuta.thz",
+            b"programa OlaEnxuto:\n    funcao somar(a: INTEIRO32, b: INTEIRO32) -> INTEIRO32:\n        retorne a + b\n\n    procedimento Principal():\n        total := somar(19, 23)\n        exiba f\"Total={total}\"\n",
+            0o644,
+            ts,
+        );
+        let _ = kernel.vfs.write_file(
+            "/usr/share/thz-lang/exemplos/02_decimal_ddd.thz",
+            b"PROGRAMA DecimalDDD\nPROCEDIMENTO Principal()\nINICIO\n    VARIAVEL a : DECIMAL(10, 4) <- 0.1000\n    VARIAVEL b : DECIMAL(10, 4) <- 0.2000\n    EXIBA \"0.1 + 0.2 = \" + (a + b)\n    EXIBA \"1.005 -> \" + MATEMATICA.arredondar(1.005, 2)\n    EXIBA \"1.015 -> \" + MATEMATICA.arredondar(1.015, 2)\nFIM\nFIM_PROGRAMA\n",
+            0o644,
+            ts,
+        );
+        let _ = kernel.vfs.write_file(
+            "/usr/share/thz-lang/exemplos/03_cobol_interop.thz",
+            b"PROGRAMA CobolInterop\nBLOCO_COBOL\n    IDENTIFICATION DIVISION.\n    PROGRAM-ID. CALC-TARIFA.\n    DATA DIVISION.\n    LINKAGE SECTION.\n    01 LK-SALDO     PIC S9(11)V99 COMP-3.\n    01 LK-TARIFA    PIC S9(7)V99 COMP-3.\n    PROCEDURE DIVISION USING LK-SALDO LK-TARIFA.\n        IF LK-SALDO < 1000.00\n            MOVE 25.50 TO LK-TARIFA\n        ELSE\n            MOVE 10.00 TO LK-TARIFA\n        END-IF.\n        GOBACK.\nFIM_BLOCO_COBOL\nPROCEDIMENTO Principal()\nINICIO\n    VARIAVEL tarifa : DECIMAL(10, 2) <- 0.00\n    COBOL.CALC_TARIFA(850.00, tarifa)\n    EXIBA \"Tarifa=\" + tarifa\nFIM\nFIM_PROGRAMA\n",
+            0o644,
+            ts,
+        );
     }
     let _ = kernel.vfs.mkdir_p("/var/spool/escpos", 0o755, ts);
     if kernel.vfs.stat("/var/spool/escpos/last.escpos").is_err() {

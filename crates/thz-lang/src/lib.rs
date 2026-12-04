@@ -1,22 +1,37 @@
 #![cfg_attr(not(test), no_std)]
 
-//! `thz-lang`: Pure-Rust `no_std` compiler and bytecode stack VM for THZ-LANG.
+//! `thz-lang`: Pure-Rust `no_std` compiler, dual-syntax desugarizer, and execution
+//! engine for THZ-LANG (v2.4 / v3.0 / v4 Enxuta & Dual-Dialect PT-BR/EN-US).
 
 extern crate alloc;
 
 pub mod ast;
 pub mod bytecode;
+pub mod cobol;
+pub mod datetime;
+pub mod decimal;
+pub mod dialect;
+pub mod enxuta;
 pub mod lexer;
 pub mod parser;
+pub mod stdlib;
+pub mod tooling;
+pub mod value;
 pub mod vm;
 
-pub use bytecode::{compile_program, CompiledOp, CompiledProgram, Op};
+pub use bytecode::{compile_program, CompiledProgram};
+pub use decimal::{DecimalFixo, Monetario, RoundingMode};
+pub use dialect::Dialect;
 pub use lexer::{classify_line_spans, tokenize, HighlightKind};
 pub use parser::parse_tokens;
-pub use vm::{execute_program, NullHost, ThzError, ThzHost, Value, VmRunReport};
+pub use value::Value;
+pub use vm::{execute_program, NullHost, ThzError, ThzHost, VmRunReport};
 
 pub fn check_source(src: &str) -> Result<CompiledProgram, ThzError> {
-    let tokens = tokenize(src).map_err(ThzError::ParseError)?;
+    let (dialect, stripped) = dialect::extract_dialect_pragma(src).map_err(ThzError::ParseError)?;
+    let normalized = enxuta::normalize_if_needed(&stripped).map_err(ThzError::ParseError)?;
+    let tokens = tokenize(&normalized).map_err(ThzError::ParseError)?;
+    dialect::validate_dialect_tokens(dialect, &tokens).map_err(ThzError::ParseError)?;
     let ast = parse_tokens(tokens).map_err(ThzError::ParseError)?;
     Ok(compile_program(&ast))
 }
@@ -28,6 +43,21 @@ pub fn run_source<H: ThzHost>(
 ) -> Result<VmRunReport, ThzError> {
     let compiled = check_source(src)?;
     execute_program(&compiled, host, max_steps)
+}
+
+pub fn format_source(src: &str, legacy: bool) -> Result<alloc::string::String, ThzError> {
+    let compiled = check_source(src)?;
+    Ok(tooling::format_program(&compiled.program, legacy))
+}
+
+pub fn audit_source(src: &str, json: bool) -> Result<alloc::string::String, ThzError> {
+    let compiled = check_source(src)?;
+    Ok(tooling::audit_program(&compiled.program, json))
+}
+
+pub fn doc_source(src: &str) -> Result<alloc::string::String, ThzError> {
+    let compiled = check_source(src)?;
+    Ok(tooling::doc_program(&compiled.program))
 }
 
 #[cfg(test)]

@@ -712,7 +712,7 @@ pub fn run_utility(
         }
         "forensics" | "triage" => (0, thz_forensics::forensic_triage(kernel), String::new(), None),
         "thz-re" => run_thz_re(args, kernel, session),
-        "thz" => run_thz_lang(args, kernel, session),
+        "thz" => run_thz_lang(args, stdin, kernel, session),
         "thz-carve" => run_thz_carve(args, kernel, session),
         "thz-disk" => run_thz_disk(args, kernel, session),
         "thz-custody" => run_thz_custody(args, kernel, session),
@@ -1229,6 +1229,20 @@ fn collect_tree(vfs: &Vfs, path: &str, prefix: &str, out: &mut String) {
 struct KernelThzHost<'a> {
     kernel: &'a mut Kernel,
     cwd: &'a str,
+    stdin_lines: Vec<String>,
+    stdin_pos: usize,
+}
+
+impl<'a> KernelThzHost<'a> {
+    fn new(kernel: &'a mut Kernel, cwd: &'a str, stdin: &str) -> Self {
+        let stdin_lines = stdin.lines().map(|l| l.to_string()).collect();
+        Self {
+            kernel,
+            cwd,
+            stdin_lines,
+            stdin_pos: 0,
+        }
+    }
 }
 
 impl<'a> thz_lang::ThzHost for KernelThzHost<'a> {
@@ -1267,16 +1281,105 @@ impl<'a> thz_lang::ThzHost for KernelThzHost<'a> {
     fn uptime_secs(&self) -> u64 {
         self.kernel.uptime_secs()
     }
+
+    fn read_line(&mut self) -> Option<String> {
+        if self.stdin_pos < self.stdin_lines.len() {
+            let line = self.stdin_lines[self.stdin_pos].clone();
+            self.stdin_pos += 1;
+            Some(line)
+        } else {
+            None
+        }
+    }
+
+    fn append_file(&mut self, path: &str, data: &str) -> Result<usize, String> {
+        let abs = Vfs::normalize_path(self.cwd, path);
+        let ts = self.kernel.epoch_secs() * 1000;
+        self.kernel
+            .vfs
+            .append_file(&abs, data.as_bytes(), ts)
+            .map(|_| data.len())
+            .map_err(|e| format!("{}: {}", abs, e))
+    }
+
+    fn remove_file(&mut self, path: &str) -> Result<(), String> {
+        let abs = Vfs::normalize_path(self.cwd, path);
+        let ts = self.kernel.epoch_secs() * 1000;
+        self.kernel
+            .vfs
+            .unlink(&abs, ts)
+            .map_err(|e| format!("{}: {}", abs, e))
+    }
+
+    fn list_dir(&self, path: &str) -> Result<Vec<String>, String> {
+        let abs = Vfs::normalize_path(self.cwd, path);
+        self.kernel
+            .vfs
+            .readdir(&abs)
+            .map(|ents| ents.into_iter().map(|e| e.name).collect())
+            .map_err(|e| format!("{}: {}", abs, e))
+    }
+
+    fn mkdir_p(&mut self, path: &str) -> Result<(), String> {
+        let abs = Vfs::normalize_path(self.cwd, path);
+        let ts = self.kernel.epoch_secs() * 1000;
+        self.kernel
+            .vfs
+            .mkdir_p(&abs, 0o755, ts)
+            .map_err(|e| format!("{}: {}", abs, e))
+    }
+
+    fn epoch_secs(&self) -> u64 {
+        self.kernel.epoch_secs()
+    }
+
+    fn random_u64(&mut self) -> u64 {
+        let mut x = self.kernel.rng_state;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.kernel.rng_state = x;
+        x
+    }
 }
 
 fn run_thz_lang(
     args: &[String],
+    stdin: &str,
     kernel: &mut Kernel,
     session: &ShellSession,
 ) -> (i32, String, String, Option<ShellAction>) {
     let sub = args.first().map(|s| s.as_str()).unwrap_or("help");
+    let ts = kernel.epoch_secs() * 1000;
     match sub {
-        "run" | "check" | "disasm" => {
+        "version" | "--version" | "-v" => (
+            0,
+            "THZ-LANG 3.0.0 (thz-core-no_std, conformance v2.4/v3.0/v4-enxuta)\n".into(),
+            String::new(),
+            None,
+        ),
+        "gui" => {
+            let file = args
+                .get(1)
+                .map(|p| Vfs::normalize_path(&session.cwd, p))
+                .or_else(|| Some("/home/root/auditoria.thz".into()));
+            (
+                0,
+                "Launching thz-edit for THZ-LANG...\n".into(),
+                String::new(),
+                Some(ShellAction::LaunchApp(AppLaunch::Editor(file))),
+            )
+        }
+        "build-aot" | "agent" => (
+            1,
+            String::new(),
+            format!(
+                "thz {}: PlatformLimitation: requer toolchain externa (LLVM Clang/GraalVM/API LLM) indisponível em kernel bare-metal/WASM.\n",
+                sub
+            ),
+            None,
+        ),
+        "run" | "check" | "ir" | "disasm" | "fmt" | "audit" | "doc" | "test" => {
             let Some(file) = args.get(1) else {
                 return (1, String::new(), format!("usage: thz {} <file.thz>\n", sub), None);
             };
@@ -1286,38 +1389,91 @@ fn run_thz_lang(
                 Err(e) => return (1, String::new(), format!("thz: {}: {}\n", file, e), None),
             };
             let src = String::from_utf8_lossy(&bytes).to_string();
-            if sub == "check" {
-                return match thz_lang::check_source(&src) {
+            match sub {
+                "check" => match thz_lang::check_source(&src) {
                     Ok(c) => (
                         0,
-                        format!("OK: {} ({} ops, {} main insts)\n", c.name, c.ops.len(), c.main_code.len()),
+                        format!(
+                            "OK: {} ({} structs, {} rules, {} ops)\n",
+                            c.program.name,
+                            c.program.structs.len(),
+                            c.program.rules.len(),
+                            c.program.operations.len()
+                        ),
                         String::new(),
                         None,
                     ),
                     Err(e) => (1, String::new(), format!("thz check: {}\n", e), None),
-                };
-            }
-            if sub == "disasm" {
-                return match thz_lang::check_source(&src) {
+                },
+                "ir" | "disasm" => match thz_lang::check_source(&src) {
                     Ok(c) => (0, c.disasm_listing(), String::new(), None),
-                    Err(e) => (1, String::new(), format!("thz disasm: {}\n", e), None),
-                };
-            }
-            let budget = kernel.guardian.lang_step_budget();
-            let mut host = KernelThzHost {
-                kernel,
-                cwd: &session.cwd,
-            };
-            match thz_lang::run_source(&src, &mut host, budget) {
-                Ok(rep) => {
-                    let mut out = rep.output;
-                    out.push_str(&format!(
-                        "[thz-lang] {} finished in {} steps (arenas={})\n",
-                        rep.program_name, rep.steps_executed, rep.arenas_entered
-                    ));
-                    (0, out, String::new(), None)
+                    Err(e) => (1, String::new(), format!("thz {}: {}\n", sub, e), None),
+                },
+                "fmt" => {
+                    let legacy = args.iter().any(|a| a == "--legado" || a == "--legacy");
+                    let write = args.iter().any(|a| a == "--escrever" || a == "-w");
+                    match thz_lang::format_source(&src, legacy) {
+                        Ok(formatted) => {
+                            if write {
+                                let _ = kernel.vfs.write_file(&abs, formatted.as_bytes(), 0o644, ts);
+                                (0, format!("Formatted {}\n", abs), String::new(), None)
+                            } else {
+                                (0, formatted, String::new(), None)
+                            }
+                        }
+                        Err(e) => (1, String::new(), format!("thz fmt: {}\n", e), None),
+                    }
                 }
-                Err(e) => (1, String::new(), format!("thz run: {}\n", e), None),
+                "audit" => {
+                    let json = args.iter().any(|a| a == "--json");
+                    let out_path = args
+                        .windows(2)
+                        .find(|w| w[0] == "--saida" || w[0] == "-o")
+                        .map(|w| Vfs::normalize_path(&session.cwd, &w[1]));
+                    match thz_lang::audit_source(&src, json) {
+                        Ok(rep) => {
+                            if let Some(op) = out_path {
+                                let _ = kernel.vfs.write_file(&op, rep.as_bytes(), 0o644, ts);
+                                (0, format!("Audit written to {}\n", op), String::new(), None)
+                            } else {
+                                (0, rep, String::new(), None)
+                            }
+                        }
+                        Err(e) => (1, String::new(), format!("thz audit: {}\n", e), None),
+                    }
+                }
+                "doc" => {
+                    let out_path = args
+                        .windows(2)
+                        .find(|w| w[0] == "--saida" || w[0] == "-o")
+                        .map(|w| Vfs::normalize_path(&session.cwd, &w[1]));
+                    match thz_lang::doc_source(&src) {
+                        Ok(md) => {
+                            if let Some(op) = out_path {
+                                let _ = kernel.vfs.write_file(&op, md.as_bytes(), 0o644, ts);
+                                (0, format!("Docs written to {}\n", op), String::new(), None)
+                            } else {
+                                (0, md, String::new(), None)
+                            }
+                        }
+                        Err(e) => (1, String::new(), format!("thz doc: {}\n", e), None),
+                    }
+                }
+                _ => {
+                    let budget = kernel.guardian.lang_step_budget();
+                    let mut host = KernelThzHost::new(kernel, &session.cwd, stdin);
+                    match thz_lang::run_source(&src, &mut host, budget) {
+                        Ok(rep) => {
+                            let mut out = rep.output;
+                            out.push_str(&format!(
+                                "[thz-lang] {} finished in {} steps (arenas={})\n",
+                                rep.program_name, rep.steps_executed, rep.arenas_entered
+                            ));
+                            (0, out, String::new(), None)
+                        }
+                        Err(e) => (1, String::new(), format!("thz {}: {}\n", sub, e), None),
+                    }
+                }
             }
         }
         "eval" => {
@@ -1326,10 +1482,7 @@ fn run_thz_lang(
                 return (1, String::new(), "usage: thz eval \"<code...>\"\n".into(), None);
             }
             let budget = kernel.guardian.lang_step_budget();
-            let mut host = KernelThzHost {
-                kernel,
-                cwd: &session.cwd,
-            };
+            let mut host = KernelThzHost::new(kernel, &session.cwd, stdin);
             match thz_lang::run_source(&code, &mut host, budget) {
                 Ok(rep) => {
                     let out = if rep.output.is_empty() {
@@ -1344,7 +1497,7 @@ fn run_thz_lang(
         }
         _ => (
             0,
-            "THZ-LANG Compiler & Bytecode VM:\n  thz run <file.thz>\n  thz check <file.thz>\n  thz disasm <file.thz>\n  thz eval \"<code...>\"\n".into(),
+            "THZ-LANG 3.0 CLI (no_std):\n  thz run <file.thz>                  Execute THZ program\n  thz check <file.thz>                Parse & validate syntax/dialect\n  thz fmt <file.thz> [--legado] [-w]  Format (enxuta or --legado)\n  thz audit <file.thz> [--json]       Governance & contract traceability\n  thz doc <file.thz> [-o out.md]      Generate Markdown documentation\n  thz ir <file.thz> | disasm          Emit IR listing\n  thz eval \"<code...>\"                Evaluate THZ expression/script\n  thz gui [file.thz]                  Open in thz-edit\n  thz version                         Show compiler version\n".into(),
             String::new(),
             None,
         ),

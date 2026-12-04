@@ -1,40 +1,46 @@
-//! Case-insensitive THZ-LANG lexer and line syntax highlighter.
+//! Lexer and syntax-highlight classifier for THZ-LANG (PT-BR, EN-US, Enxuta, COBOL blocks).
 
-use alloc::string::{String, ToString};
+use alloc::format;
+use alloc::string::String;
 use alloc::vec::Vec;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
     Ident(String),
-    Int(i64),
-    Float(f64),
+    Int(i128),
+    Decimal(String),
     Str(String),
-    Bool(bool),
-    Null,
-    ArrowAssign, // <-
+    CobolBlock(String),
+    RustBlock(String),
+    Assign,      // <-
     ColonAssign, // :=
-    Eq,          // =
-    EqEq,        // ==
-    Neq,         // != or <>
-    Lt,
-    Le,
-    Gt,
-    Ge,
+    Arrow,       // ->
+    FatArrow,    // =>
     Plus,
     Minus,
     Star,
     Slash,
     Percent,
+    Eq,   // =
+    EqEq, // ==
+    Neq,  // != or <>
+    Lt,
+    Le,
+    Gt,
+    Ge,
     AndAnd,
     OrOr,
     Bang,
-    Colon,
-    Comma,
-    Dot,
     LParen,
     RParen,
     LBracket,
     RBracket,
+    LBrace,
+    RBrace,
+    Colon,
+    Comma,
+    Semi,
+    Dot,
     Newline,
 }
 
@@ -56,157 +62,262 @@ pub enum HighlightKind {
     Builtin,
 }
 
+fn is_ident_start(ch: char) -> bool {
+    ch.is_alphabetic() || ch == '_'
+}
+
+fn is_ident_cont(ch: char) -> bool {
+    ch.is_alphanumeric() || ch == '_'
+}
+
 pub fn tokenize(src: &str) -> Result<Vec<Span>, String> {
-    let bytes = src.as_bytes();
+    let mut out = Vec::new();
+    let chars: Vec<char> = src.chars().collect();
     let mut i = 0usize;
     let mut line = 1usize;
-    let mut out = Vec::new();
 
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b == b'\r' {
+    while i < chars.len() {
+        let ch = chars[i];
+        if ch == '\r' {
             i += 1;
             continue;
         }
-        if b == b'\n' {
-            out.push(Span { tok: Tok::Newline, line });
+        if ch == '\n' {
+            out.push(Span {
+                tok: Tok::Newline,
+                line,
+            });
             line += 1;
             i += 1;
             continue;
         }
-        if b == b' ' || b == b'\t' {
+        if ch == ' ' || ch == '\t' {
             i += 1;
             continue;
         }
-        if b == b'#' || (b == b'/' && bytes.get(i + 1) == Some(&b'/')) {
-            while i < bytes.len() && bytes[i] != b'\n' {
+        if ch == '#' || (ch == '/' && chars.get(i + 1) == Some(&'/')) {
+            while i < chars.len() && chars[i] != '\n' {
                 i += 1;
             }
             continue;
         }
-        if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+        if ch == '/' && chars.get(i + 1) == Some(&'*') {
             i += 2;
-            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
-                if bytes[i] == b'\n' {
+            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                if chars[i] == '\n' {
                     line += 1;
                 }
                 i += 1;
             }
-            i = (i + 2).min(bytes.len());
+            i = (i + 2).min(chars.len());
             continue;
         }
-        if b == b'"' || b == b'\'' {
-            let quote = b;
+
+        // String literal
+        if ch == '"' || ch == '\'' {
+            let quote = ch;
+            let start_line = line;
             i += 1;
             let mut s = String::new();
-            while i < bytes.len() && bytes[i] != quote {
-                if bytes[i] == b'\\' && i + 1 < bytes.len() {
-                    i += 1;
-                    match bytes[i] {
-                        b'n' => s.push('\n'),
-                        b't' => s.push('\t'),
-                        b'r' => s.push('\r'),
-                        other => s.push(other as char),
-                    }
-                } else {
-                    if bytes[i] == b'\n' {
-                        line += 1;
-                    }
-                    s.push(bytes[i] as char);
+            let mut closed = false;
+            while i < chars.len() {
+                let c = chars[i];
+                if c == '\n' {
+                    line += 1;
                 }
+                if c == '\\' && i + 1 < chars.len() {
+                    let esc = chars[i + 1];
+                    match esc {
+                        'n' => s.push('\n'),
+                        't' => s.push('\t'),
+                        'r' => s.push('\r'),
+                        other => s.push(other),
+                    }
+                    i += 2;
+                    continue;
+                }
+                if c == quote {
+                    i += 1;
+                    closed = true;
+                    break;
+                }
+                s.push(c);
                 i += 1;
             }
-            if i < bytes.len() {
-                i += 1;
+            if !closed {
+                return Err(format!("line {}: unterminated string literal", start_line));
             }
-            out.push(Span { tok: Tok::Str(s), line });
+            out.push(Span {
+                tok: Tok::Str(s),
+                line: start_line,
+            });
             continue;
         }
-        if b.is_ascii_digit() {
+
+        // Number (Int or Decimal preserving exact digits)
+        if ch.is_ascii_digit() {
             let start = i;
-            let mut is_float = false;
-            while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'_') {
+            while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '_') {
                 i += 1;
             }
-            if bytes.get(i) == Some(&b'.') && bytes.get(i + 1).map(|c| c.is_ascii_digit()).unwrap_or(false) {
-                is_float = true;
+            if i + 1 < chars.len() && chars[i] == '.' && chars[i + 1].is_ascii_digit() {
                 i += 1;
-                while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'_') {
+                while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '_') {
                     i += 1;
                 }
-            }
-            let raw: String = src[start..i].chars().filter(|&c| c != '_').collect();
-            if is_float {
-                let v: f64 = raw.parse().map_err(|_| alloc::format!("invalid float at line {}", line))?;
-                out.push(Span { tok: Tok::Float(v), line });
+                let raw: String = chars[start..i].iter().filter(|&&c| c != '_').collect();
+                out.push(Span {
+                    tok: Tok::Decimal(raw),
+                    line,
+                });
             } else {
-                let v: i64 = raw.parse().map_err(|_| alloc::format!("invalid integer at line {}", line))?;
-                out.push(Span { tok: Tok::Int(v), line });
+                let raw: String = chars[start..i].iter().filter(|&&c| c != '_').collect();
+                let v: i128 = raw
+                    .parse()
+                    .map_err(|_| format!("line {}: invalid integer '{}'", line, raw))?;
+                out.push(Span {
+                    tok: Tok::Int(v),
+                    line,
+                });
             }
-            continue;
-        }
-        if b.is_ascii_alphabetic() || b == b'_' {
-            let start = i;
-            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-                i += 1;
-            }
-            let word = &src[start..i];
-            let tok = if word.eq_ignore_ascii_case("verdadeiro") || word.eq_ignore_ascii_case("true") {
-                Tok::Bool(true)
-            } else if word.eq_ignore_ascii_case("falso") || word.eq_ignore_ascii_case("false") {
-                Tok::Bool(false)
-            } else if word.eq_ignore_ascii_case("nulo") || word.eq_ignore_ascii_case("null") {
-                Tok::Null
-            } else {
-                Tok::Ident(word.to_string())
-            };
-            out.push(Span { tok, line });
             continue;
         }
 
         // Two-char operators
-        let next = bytes.get(i + 1).copied().unwrap_or(0);
-        match (b, next) {
-            (b'<', b'-') => { out.push(Span { tok: Tok::ArrowAssign, line }); i += 2; }
-            (b':', b'=') => { out.push(Span { tok: Tok::ColonAssign, line }); i += 2; }
-            (b'=', b'=') => { out.push(Span { tok: Tok::EqEq, line }); i += 2; }
-            (b'!', b'=') | (b'<', b'>') => { out.push(Span { tok: Tok::Neq, line }); i += 2; }
-            (b'<', b'=') => { out.push(Span { tok: Tok::Le, line }); i += 2; }
-            (b'>', b'=') => { out.push(Span { tok: Tok::Ge, line }); i += 2; }
-            (b'&', b'&') => { out.push(Span { tok: Tok::AndAnd, line }); i += 2; }
-            (b'|', b'|') => { out.push(Span { tok: Tok::OrOr, line }); i += 2; }
-            _ => {
-                let tok = match b {
-                    b'=' => Tok::Eq,
-                    b'<' => Tok::Lt,
-                    b'>' => Tok::Gt,
-                    b'+' => Tok::Plus,
-                    b'-' => Tok::Minus,
-                    b'*' => Tok::Star,
-                    b'/' => Tok::Slash,
-                    b'%' => Tok::Percent,
-                    b'!' => Tok::Bang,
-                    b':' => Tok::Colon,
-                    b',' => Tok::Comma,
-                    b'.' => Tok::Dot,
-                    b'(' => Tok::LParen,
-                    b')' => Tok::RParen,
-                    b'[' => Tok::LBracket,
-                    b']' => Tok::RBracket,
-                    _ => {
-                        i += 1;
-                        continue;
-                    }
-                };
-                out.push(Span { tok, line });
+        let next = chars.get(i + 1).copied();
+        let tok2 = match (ch, next) {
+            ('<', Some('-')) => Some(Tok::Assign),
+            (':', Some('=')) => Some(Tok::ColonAssign),
+            ('-', Some('>')) => Some(Tok::Arrow),
+            ('=', Some('>')) => Some(Tok::FatArrow),
+            ('<', Some('>')) | ('!', Some('=')) => Some(Tok::Neq),
+            ('=', Some('=')) => Some(Tok::EqEq),
+            ('<', Some('=')) => Some(Tok::Le),
+            ('>', Some('=')) => Some(Tok::Ge),
+            ('&', Some('&')) => Some(Tok::AndAnd),
+            ('|', Some('|')) => Some(Tok::OrOr),
+            _ => None,
+        };
+        if let Some(t) = tok2 {
+            out.push(Span { tok: t, line });
+            i += 2;
+            continue;
+        }
+
+        // Single-char operators & delimiters
+        let tok1 = match ch {
+            '+' => Some(Tok::Plus),
+            '-' => Some(Tok::Minus),
+            '*' => Some(Tok::Star),
+            '/' => Some(Tok::Slash),
+            '%' => Some(Tok::Percent),
+            '=' => Some(Tok::Eq),
+            '<' => Some(Tok::Lt),
+            '>' => Some(Tok::Gt),
+            '!' => Some(Tok::Bang),
+            '(' => Some(Tok::LParen),
+            ')' => Some(Tok::RParen),
+            '[' => Some(Tok::LBracket),
+            ']' => Some(Tok::RBracket),
+            '{' => Some(Tok::LBrace),
+            '}' => Some(Tok::RBrace),
+            ':' => Some(Tok::Colon),
+            ',' => Some(Tok::Comma),
+            ';' => Some(Tok::Semi),
+            '.' => Some(Tok::Dot),
+            _ => None,
+        };
+        if let Some(t) = tok1 {
+            out.push(Span { tok: t, line });
+            i += 1;
+            continue;
+        }
+
+        // Identifier / keyword / embedded raw blocks
+        if is_ident_start(ch) {
+            let start = i;
+            while i < chars.len() && is_ident_cont(chars[i]) {
                 i += 1;
             }
+            let ident: String = chars[start..i].iter().collect();
+            let up = ident.to_ascii_uppercase();
+            if up == "BLOCO_COBOL" || up == "COBOL_BLOCK" {
+                let start_line = line;
+                let end_markers = ["FIM_BLOCO_COBOL", "END_COBOL_BLOCK"];
+                let (raw, new_i, new_line) = read_raw_block(&chars, i, line, &end_markers)?;
+                i = new_i;
+                line = new_line;
+                out.push(Span {
+                    tok: Tok::CobolBlock(raw),
+                    line: start_line,
+                });
+                continue;
+            }
+            if up == "BLOCO_NATIVO_RUST" || up == "NATIVO_RUST" || up == "CODIGO_RUST" {
+                let start_line = line;
+                let end_markers = ["FIM_BLOCO_NATIVO", "FIM_NATIVO"];
+                let (raw, new_i, new_line) = read_raw_block(&chars, i, line, &end_markers)?;
+                i = new_i;
+                line = new_line;
+                out.push(Span {
+                    tok: Tok::RustBlock(raw),
+                    line: start_line,
+                });
+                continue;
+            }
+            out.push(Span {
+                tok: Tok::Ident(ident),
+                line,
+            });
+            continue;
         }
+
+        return Err(format!("line {}: unexpected character '{}'", line, ch));
     }
+
     Ok(out)
 }
 
-/// Classify each character of a single source line for syntax highlighting in `thz-edit`.
+fn read_raw_block(
+    chars: &[char],
+    mut i: usize,
+    mut line: usize,
+    end_markers: &[&str],
+) -> Result<(String, usize, usize), String> {
+    let start_line = line;
+    let mut body = String::new();
+    while i < chars.len() {
+        // Check if current line starts with one of the end markers
+        let mut line_end = i;
+        while line_end < chars.len() && chars[line_end] != '\n' {
+            line_end += 1;
+        }
+        let line_str: String = chars[i..line_end].iter().collect();
+        let trimmed_up = line_str.trim().to_ascii_uppercase();
+        if end_markers.iter().any(|m| trimmed_up == *m) {
+            let next_i = if line_end < chars.len() {
+                line += 1;
+                line_end + 1
+            } else {
+                line_end
+            };
+            return Ok((body, next_i, line));
+        }
+        body.push_str(&line_str);
+        if line_end < chars.len() {
+            body.push('\n');
+            line += 1;
+            i = line_end + 1;
+        } else {
+            i = line_end;
+        }
+    }
+    Err(format!(
+        "line {}: unterminated embedded block (expected {:?})",
+        start_line, end_markers
+    ))
+}
+
 pub fn classify_line_spans(line: &str) -> Vec<HighlightKind> {
     let chars: Vec<char> = line.chars().collect();
     let mut kinds = alloc::vec![HighlightKind::Default; chars.len()];
@@ -221,58 +332,238 @@ pub fn classify_line_spans(line: &str) -> Vec<HighlightKind> {
         }
         if c == '"' || c == '\'' {
             let q = c;
-            kinds[i] = HighlightKind::String;
+            let start = i;
             i += 1;
             while i < chars.len() {
-                kinds[i] = HighlightKind::String;
                 if chars[i] == '\\' && i + 1 < chars.len() {
-                    i += 1;
-                    kinds[i] = HighlightKind::String;
-                } else if chars[i] == q {
+                    i += 2;
+                    continue;
+                }
+                if chars[i] == q {
                     i += 1;
                     break;
                 }
                 i += 1;
             }
+            for k in &mut kinds[start..i.min(chars.len())] {
+                *k = HighlightKind::String;
+            }
             continue;
         }
         if c.is_ascii_digit() {
+            let start = i;
             while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.' || chars[i] == '_') {
-                kinds[i] = HighlightKind::Number;
                 i += 1;
+            }
+            for k in &mut kinds[start..i] {
+                *k = HighlightKind::Number;
             }
             continue;
         }
-        if c.is_ascii_alphabetic() || c == '_' {
+        if is_ident_start(c) {
             let start = i;
-            let mut word = String::new();
-            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
-                word.push(chars[i]);
+            while i < chars.len() && is_ident_cont(chars[i]) {
                 i += 1;
             }
-            let up = word.to_ascii_uppercase();
-            let hk = match up.as_str() {
-                "CONTRATO_ENTRADA" | "FIM_CONTRATO_ENTRADA" | "CONTRATO_SAIDA"
-                | "FIM_CONTRATO_SAIDA" | "EXIGE" | "GARANTE" | "INVARIANT" | "REQUIRE"
-                | "ENSURE" => HighlightKind::Contract,
-                "TEXTO" | "LOGICO" | "INTEIRO" | "INTEIRO32" | "INTEIRO64" | "DECIMAL"
-                | "BOOL" | "BOOLEAN" | "STRING" | "INT" | "FLOAT" | "VOID" | "VERDADEIRO"
-                | "FALSO" | "NULO" => HighlightKind::Type,
-                "THZIO" | "THZCONFIG" | "THZSECURITY" | "THZLOG" | "MATEMATICA" => {
-                    HighlightKind::Builtin
-                }
-                "PROGRAMA" | "FIM_PROGRAMA" | "METADADOS_ARQUITETURA" | "FIM_METADADOS"
-                | "ESTRUTURA" | "FIM_ESTRUTURA" | "REGRA_NEGOCIO" | "FIM_REGRA_NEGOCIO"
-                | "OPERACAO" | "FIM_OPERACAO" | "FUNCAO" | "FIM_FUNCAO" | "PROCEDIMENTO"
-                | "VARIAVEL" | "VAR" | "LET" | "CONST" | "INICIO" | "FIM" | "SE" | "ENTAO"
-                | "SENAO" | "FIM_SE" | "ENQUANTO" | "FACA" | "FIM_ENQUANTO" | "PARA"
-                | "DE" | "ATE" | "PASSO" | "FIM_PARA" | "USAR_BLOCO_MEMORIA"
-                | "FIM_BLOCO_MEMORIA" | "RETORNE" | "RETORNA" | "RETURN" | "EXIBA"
-                | "PRINT" | "CRIAR" | "E" | "OU" | "NAO" => HighlightKind::Keyword,
-                _ => HighlightKind::Default,
+            let w: String = chars[start..i].iter().collect();
+            let up = w.to_ascii_uppercase();
+            let kind = if matches!(
+                up.as_str(),
+                "EXIGE"
+                    | "GARANTE"
+                    | "INVARIANTE"
+                    | "CONTRATO_ENTRADA"
+                    | "FIM_CONTRATO_ENTRADA"
+                    | "CONTRATO_SAIDA"
+                    | "FIM_CONTRATO_SAIDA"
+                    | "REQUIRES"
+                    | "ENSURES"
+                    | "INVARIANT"
+                    | "INPUT_CONTRACT"
+                    | "END_INPUT_CONTRACT"
+                    | "OUTPUT_CONTRACT"
+                    | "END_OUTPUT_CONTRACT"
+                    | "IDEMPOTENTE"
+                    | "CHAVE_IDEMPOTENCIA"
+            ) {
+                HighlightKind::Contract
+            } else if matches!(
+                up.as_str(),
+                "INTEIRO"
+                    | "INTEIRO8"
+                    | "INTEIRO16"
+                    | "INTEIRO32"
+                    | "INTEIRO64"
+                    | "NATURAL8"
+                    | "NATURAL16"
+                    | "NATURAL32"
+                    | "NATURAL64"
+                    | "DECIMAL"
+                    | "MONETARIO"
+                    | "TEXTO"
+                    | "LOGICO"
+                    | "DATA"
+                    | "DATA_HORA"
+                    | "UUID"
+                    | "FATIA"
+                    | "RESULTADO"
+                    | "STRING"
+                    | "BOOL"
+                    | "BOOLEAN"
+                    | "INT"
+                    | "INTEGER"
+                    | "TEXT"
+            ) {
+                HighlightKind::Type
+            } else if matches!(
+                up.as_str(),
+                "PROGRAMA"
+                    | "FIM_PROGRAMA"
+                    | "PROGRAM"
+                    | "END_PROGRAM"
+                    | "METADADOS_ARQUITETURA"
+                    | "METADADOS"
+                    | "FIM_METADADOS"
+                    | "METADATA"
+                    | "ARCHITECTURE_METADATA"
+                    | "END_METADATA"
+                    | "ESTRUTURA"
+                    | "FIM_ESTRUTURA"
+                    | "STRUCTURE"
+                    | "END_STRUCTURE"
+                    | "ENUMERACAO"
+                    | "FIM_ENUMERACAO"
+                    | "ENUM"
+                    | "END_ENUM"
+                    | "REGRA_NEGOCIO"
+                    | "REGRA"
+                    | "FIM_REGRA_NEGOCIO"
+                    | "FIM_REGRA"
+                    | "BUSINESS_RULE"
+                    | "RULE"
+                    | "END_BUSINESS_RULE"
+                    | "END_RULE"
+                    | "OPERACAO"
+                    | "OPERATION"
+                    | "FUNCAO"
+                    | "FIM_FUNCAO"
+                    | "FUNCTION"
+                    | "END_FUNCTION"
+                    | "PROCEDIMENTO"
+                    | "PROCEDURE"
+                    | "VARIAVEL"
+                    | "VARIABLE"
+                    | "INICIO"
+                    | "FIM"
+                    | "START"
+                    | "BEGIN"
+                    | "END"
+                    | "SE"
+                    | "ENTAO"
+                    | "SENAO"
+                    | "FIM_SE"
+                    | "IF"
+                    | "THEN"
+                    | "ELSE"
+                    | "END_IF"
+                    | "ENQUANTO"
+                    | "FACA"
+                    | "FIM_ENQUANTO"
+                    | "WHILE"
+                    | "DO"
+                    | "END_WHILE"
+                    | "PARA"
+                    | "DE"
+                    | "ATE"
+                    | "PASSO"
+                    | "FIM_PARA"
+                    | "VETORIZAR_PARA"
+                    | "PASSO_SIMD"
+                    | "FIM_VETORIZAR"
+                    | "FOR"
+                    | "FROM"
+                    | "TO"
+                    | "STEP"
+                    | "END_FOR"
+                    | "RETORNE"
+                    | "RETORNAR"
+                    | "RETURN"
+                    | "FALHAR_COM"
+                    | "FAIL_WITH"
+                    | "EXIBA"
+                    | "PRINT"
+                    | "DISPLAY"
+                    | "LER"
+                    | "READ"
+                    | "CRIAR"
+                    | "CREATE"
+                    | "USAR_BLOCO_MEMORIA"
+                    | "FIM_BLOCO_MEMORIA"
+                    | "CONSULTAR"
+                    | "ONDE"
+                    | "ORDENAR_POR"
+                    | "AGRUPAR_POR"
+                    | "PULAR"
+                    | "LIMITE"
+                    | "ESCOLHA"
+                    | "CASO_RESULTADO"
+                    | "CASO"
+                    | "FIM_ESCOLHA"
+                    | "FIM_CASO"
+                    | "TENTE"
+                    | "CAPTURE"
+                    | "FIM_TENTE"
+                    | "BLOCO_COBOL"
+                    | "FIM_BLOCO_COBOL"
+                    | "IMPORTAR"
+                    | "IMPORTAR_COPYBOOK"
+                    | "VERDADEIRO"
+                    | "FALSO"
+                    | "NULO"
+                    | "TRUE"
+                    | "FALSE"
+                    | "NULL"
+                    | "E"
+                    | "OU"
+                    | "NAO"
+                    | "AND"
+                    | "OR"
+                    | "NOT"
+                    | "LANG"
+            ) {
+                HighlightKind::Keyword
+            } else if matches!(
+                up.as_str(),
+                "TEXTO"
+                    | "MATEMATICA"
+                    | "DATA"
+                    | "FATIA"
+                    | "COLECAO"
+                    | "ARQUIVO"
+                    | "DIRETORIO"
+                    | "CONFIG"
+                    | "SEGURANCA"
+                    | "DADOS"
+                    | "BRASIL"
+                    | "ESTATISTICA"
+                    | "DAX"
+                    | "PLANILHA"
+                    | "BANCO"
+                    | "MENSAGERIA"
+                    | "LOG"
+                    | "COBOL"
+                    | "NATIVO"
+                    | "VERSAO"
+                    | "THZIO"
+                    | "THZSECURITY"
+                    | "THZCONFIG"
+            ) {
+                HighlightKind::Builtin
+            } else {
+                HighlightKind::Default
             };
             for k in &mut kinds[start..i] {
-                *k = hk;
+                *k = kind;
             }
             continue;
         }
