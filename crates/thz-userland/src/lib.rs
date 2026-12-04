@@ -2,6 +2,7 @@
 
 extern crate alloc;
 
+pub mod bench;
 pub mod init;
 pub mod manpages;
 pub mod shell;
@@ -94,5 +95,16 @@ mod tests {
         let files_cmd = sh.execute_line("thz-files /etc", &mut k);
         assert_eq!(files_cmd.exit_code, 0);
         assert!(matches!(files_cmd.action, Some(ShellAction::LaunchApp(_))));
+
+        let bench_cli = sh.execute_line("thz-bench", &mut k);
+        assert_eq!(bench_cli.exit_code, 0);
+        assert!(bench_cli.output.contains("CPU Integer ALU"));
+        assert!(bench_cli.output.contains("RAM Bandwidth"));
+        assert!(bench_cli.output.contains("Crypto SHA256+ARX"));
+        assert!(bench_cli.output.contains("VFS Storage I/O"));
+
+        let bench_gui = sh.execute_line("thz-bench gui", &mut k);
+        assert_eq!(bench_gui.exit_code, 0);
+        assert_eq!(bench_gui.action, Some(ShellAction::LaunchApp(AppLaunch::Bench)));
     }
 }

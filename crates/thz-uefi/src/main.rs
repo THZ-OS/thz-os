@@ -53,6 +53,15 @@ fn rdtsc() -> u64 {
     0
 }
 
+static UEFI_BOOT_TSC: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static UEFI_TICKS_PER_MS_X1000: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(100_000_000);
+
+fn uefi_now_ms() -> f64 {
+    let boot = UEFI_BOOT_TSC.load(core::sync::atomic::Ordering::Relaxed);
+    let tpm = (UEFI_TICKS_PER_MS_X1000.load(core::sync::atomic::Ordering::Relaxed) as f64) / 1000.0;
+    (rdtsc().saturating_sub(boot)) as f64 / tpm.max(1.0)
+}
+
 #[inline]
 fn cpu_pause() {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
@@ -182,6 +191,8 @@ pub extern "efiapi" fn efi_main(image_handle: Handle, st: *mut SystemTable) -> u
     serial::write_str("[UEFI] ExitBootServices OK -> i8042 PS/2 ABNT2 active\n");
 
     let boot_tsc = rdtsc();
+    UEFI_BOOT_TSC.store(boot_tsc, core::sync::atomic::Ordering::Relaxed);
+    UEFI_TICKS_PER_MS_X1000.store((ticks_per_ms * 1000.0) as u64, core::sync::atomic::Ordering::Relaxed);
     let mut boot_fb = Framebuffer::new(fb_w, fb_h);
     let mut bootloader = Bootloader::new(fb_w, fb_h, 0x5448_5A42_5344_0001, epoch_ms, 0.0);
     let mut kernel_opt: Option<Kernel> = None;
@@ -355,6 +366,7 @@ pub extern "efiapi" fn efi_main(image_handle: Handle, st: *mut SystemTable) -> u
                     info.arch = String::from("amd64");
                     info.platform = String::from("UEFI-BareMetal");
                     let mut k = Kernel::boot(info.clone(), now_ms);
+                    k.clock_fn = Some(uefi_now_ms);
                     run_init(&mut k);
                     for i in 0..2 {
                         let p = vt_shells[i].prompt();

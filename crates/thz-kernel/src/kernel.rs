@@ -30,6 +30,7 @@ pub struct Kernel {
     pub rng_state: u64,
     pub wayland_active: bool,
     pub wayland_clients: u32,
+    pub clock_fn: Option<fn() -> f64>,
 }
 
 impl Kernel {
@@ -81,6 +82,7 @@ impl Kernel {
             rng_state: boot_info.seed ^ 0x9E37_79B9_7F4A_7C15,
             wayland_active: false,
             wayland_clients: 0,
+            clock_fn: None,
             boot_info,
         };
 
@@ -125,6 +127,14 @@ impl Kernel {
 
     pub fn record_syscall(&mut self, _sc: Syscall) {
         self.syscalls_total = self.syscalls_total.wrapping_add(1);
+    }
+
+    pub fn now_highres_ms(&self) -> f64 {
+        if let Some(f) = self.clock_fn {
+            f()
+        } else {
+            self.now_ms
+        }
     }
 
     pub fn uptime_secs(&self) -> u64 {

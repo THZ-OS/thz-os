@@ -1,5 +1,6 @@
 //! Native `wl_shm` Wayland clients running inside THZ-BSD.
 
+pub mod bench;
 pub mod editor;
 pub mod files;
 pub mod sysmon;
@@ -28,6 +29,7 @@ pub enum WaylandClient {
     Files(files::FilesClient),
     Editor(editor::EditorClient),
     Sysmon(sysmon::SysmonClient),
+    Bench(bench::BenchClient),
 }
 
 impl WaylandClient {
@@ -37,6 +39,7 @@ impl WaylandClient {
             WaylandClient::Files(_) => "thz-files",
             WaylandClient::Editor(_) => "thz-edit",
             WaylandClient::Sysmon(_) => "thz-sysmon",
+            WaylandClient::Bench(_) => "thz-bench",
         }
     }
 
@@ -49,6 +52,7 @@ impl WaylandClient {
                 format!("thz-edit — {}{}", c.file_path, star)
             }
             WaylandClient::Sysmon(_) => "thz-sysmon — System Monitor".into(),
+            WaylandClient::Bench(_) => "thz-bench — Benchmark Suite".into(),
         }
     }
 
@@ -57,7 +61,7 @@ impl WaylandClient {
             WaylandClient::Terminal(c) => c.handle_key(ev, kernel),
             WaylandClient::Files(c) => c.handle_key(ev, kernel),
             WaylandClient::Editor(c) => c.handle_key(ev, kernel),
-            WaylandClient::Sysmon(_) => ClientAction::None,
+            WaylandClient::Sysmon(_) | WaylandClient::Bench(_) => ClientAction::None,
         }
     }
 
@@ -70,6 +74,7 @@ impl WaylandClient {
             WaylandClient::Files(c) => c.handle_click(lx, ly, kernel),
             WaylandClient::Editor(c) => c.handle_click(lx, ly, kernel),
             WaylandClient::Sysmon(_) => ClientAction::None,
+            WaylandClient::Bench(c) => c.handle_click(lx, ly, kernel),
         }
     }
 
@@ -87,6 +92,7 @@ impl WaylandClient {
             WaylandClient::Files(c) => c.render(pool, kernel),
             WaylandClient::Editor(c) => c.render(pool, focused),
             WaylandClient::Sysmon(c) => c.render(pool, kernel, now_ms),
+            WaylandClient::Bench(c) => c.render(pool, kernel),
         }
     }
 }

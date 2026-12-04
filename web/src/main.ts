@@ -151,7 +151,11 @@ async function boot() {
     return;
   }
   const bytes = await resp.arrayBuffer();
-  const { instance } = await WebAssembly.instantiate(bytes, {});
+  const { instance } = await WebAssembly.instantiate(bytes, {
+    env: {
+      host_now_ms: () => performance.now(),
+    },
+  });
   wasm = instance.exports as unknown as ThzWasmExports;
 
   serialScratchPtr = wasm.vm_alloc(2048);

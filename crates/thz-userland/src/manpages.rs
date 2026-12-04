@@ -37,7 +37,8 @@ pub fn get_manpage(topic: &str) -> Option<&'static str> {
                  thz-term     VT100 terminal emulator bound to /bin/sh\n\
                  thz-files    VFS graphical file manager\n\
                  thz-edit     Graphical text editor\n\
-                 thz-sysmon   Live kernel & sysctl system monitor\n",
+                 thz-sysmon   Live kernel & sysctl system monitor\n\
+                 thz-bench    CPU, RAM, Crypto (SHA-256+ARX) & VFS I/O benchmark\n",
         ),
         "hier" => Some(
             "HIER(7)                Miscellaneous Information Manual                HIER(7)\n\n\

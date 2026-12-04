@@ -638,7 +638,7 @@ pub fn run_utility(
                 (
                     0,
                     "THZ-BSD Wayland Desktop is already running on ttyv3 (VT4).\n\
-                     Use the top bar ([THZ-BSD], [+Term], [+Files], [+Edit]) or desktop icons to launch apps, or press F1 for text console.\n".into(),
+                     Use the top bar ([THZ-BSD], [+Term], [+Files], [+Edit], [+Bench]) or desktop icons to launch apps, or press F1 for text console.\n".into(),
                     String::new(),
                     None,
                 )
@@ -749,6 +749,37 @@ pub fn run_utility(
             String::new(),
             Some(ShellAction::LaunchApp(AppLaunch::Sysmon)),
         ),
+        "thz-bench" => {
+            let sub = args.first().map(|s| s.as_str()).unwrap_or("all");
+            match sub {
+                "gui" => (
+                    0,
+                    "Launching thz-bench...\n".into(),
+                    String::new(),
+                    Some(ShellAction::LaunchApp(AppLaunch::Bench)),
+                ),
+                "cpu" => {
+                    let res = crate::bench::run_cpu_bench(kernel);
+                    (0, crate::bench::format_cli_report(&[res]), String::new(), None)
+                }
+                "ram" => {
+                    let res = crate::bench::run_ram_bench(kernel);
+                    (0, crate::bench::format_cli_report(&[res]), String::new(), None)
+                }
+                "crypto" => {
+                    let res = crate::bench::run_crypto_bench(kernel);
+                    (0, crate::bench::format_cli_report(&[res]), String::new(), None)
+                }
+                "io" => {
+                    let res = crate::bench::run_io_bench(kernel);
+                    (0, crate::bench::format_cli_report(&[res]), String::new(), None)
+                }
+                _ => {
+                    let res = crate::bench::run_all(kernel);
+                    (0, crate::bench::format_cli_report(&res), String::new(), None)
+                }
+            }
+        }
         "winecfg" => {
             let cfg = kernel
                 .vfs
