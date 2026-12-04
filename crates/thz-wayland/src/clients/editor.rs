@@ -6,7 +6,8 @@ use alloc::vec::Vec;
 use thz_abi::{keycode, KeyEvent};
 use thz_kernel::fb::Color;
 use thz_kernel::font::{GLYPH_H, GLYPH_W};
-use thz_kernel::Kernel;
+use thz_kernel::{Kernel, Vfs};
+use thz_lang::{classify_line_spans, HighlightKind, ThzHost};
 
 use super::ClientAction;
 use crate::protocol::WlShmPool;
@@ -57,6 +58,49 @@ impl EditorClient {
         }
     }
 
+    pub fn run_thz_buffer(&mut self, kernel: &mut Kernel) {
+        self.save(kernel);
+        let src = self.lines.join("\n") + "\n";
+        let budget = kernel.guardian.lang_step_budget();
+        let ts = kernel.epoch_secs() * 1000;
+        struct EditorHost<'a>(&'a mut Kernel);
+        impl<'a> ThzHost for EditorHost<'a> {
+            fn read_file(&mut self, path: &str) -> Result<String, String> {
+                let abs = Vfs::normalize_path("/home/root", path);
+                self.0.vfs.read_file(&abs).map(|b| String::from_utf8_lossy(&b).to_string()).map_err(|e| format!("{}", e))
+            }
+            fn write_file(&mut self, path: &str, data: &str) -> Result<usize, String> {
+                let abs = Vfs::normalize_path("/home/root", path);
+                let t = self.0.epoch_secs() * 1000;
+                self.0.vfs.write_file(&abs, data.as_bytes(), 0o644, t).map(|_| data.len()).map_err(|e| format!("{}", e))
+            }
+            fn file_exists(&self, path: &str) -> bool {
+                self.0.vfs.stat(&Vfs::normalize_path("/home/root", path)).is_ok()
+            }
+            fn sha256_hex(&self, text: &str) -> String {
+                thz_forensics::sha256_hex(text.as_bytes())
+            }
+            fn sysctl_get(&self, key: &str) -> Option<String> {
+                self.0.sysctl.get(key).ok().map(|s| s.to_string())
+            }
+            fn uptime_secs(&self) -> u64 {
+                self.0.uptime_secs()
+            }
+        }
+        let mut host = EditorHost(kernel);
+        match thz_lang::run_source(&src, &mut host, budget) {
+            Ok(rep) => {
+                let _ = kernel.vfs.mkdir_p("/tmp", 0o755, ts);
+                let _ = kernel.vfs.write_file("/tmp/thz_last_run.log", rep.output.as_bytes(), 0o644, ts);
+                let first = rep.output.lines().find(|l| !l.trim().is_empty()).unwrap_or("OK");
+                self.status_msg = format!("Run OK ({} steps): {}", rep.steps_executed, first);
+            }
+            Err(e) => {
+                self.status_msg = format!("THZ Err: {}", e);
+            }
+        }
+    }
+
     pub fn paste_text(&mut self, text: &str) {
         for c in text.chars() {
             if c == '\n' {
@@ -70,6 +114,10 @@ impl EditorClient {
     pub fn handle_click(&mut self, lx: i32, ly: i32, kernel: &mut Kernel) -> ClientAction {
         if ly < 30 && (8..72).contains(&lx) {
             self.save(kernel);
+            return ClientAction::None;
+        }
+        if self.file_path.ends_with(".thz") && ly < 30 && (80..164).contains(&lx) {
+            self.run_thz_buffer(kernel);
             return ClientAction::None;
         }
         if ly >= 34 {
@@ -89,6 +137,10 @@ impl EditorClient {
         }
         if ev.has_ctrl() && ev.ch.map(|c| c.to_ascii_lowercase()) == Some('s') {
             self.save(kernel);
+            return ClientAction::None;
+        }
+        if self.file_path.ends_with(".thz") && ev.has_ctrl() && ev.ch.map(|c| c.to_ascii_lowercase()) == Some('r') {
+            self.run_thz_buffer(kernel);
             return ClientAction::None;
         }
         match ev.keycode {
@@ -169,7 +221,15 @@ impl EditorClient {
         pool.fill_rect(0, 0, pool.width as i32, 30, Color::rgb(34, 41, 54));
         pool.fill_rect(8, 4, 64, 22, Color::rgb(52, 108, 72));
         pool.draw_text(16, 7, "[Save]", Color::rgb(240, 248, 240), None);
-        pool.draw_text(84, 7, &self.file_path, Color::rgb(218, 178, 86), None);
+        let is_thz = self.file_path.ends_with(".thz");
+        let path_x = if is_thz {
+            pool.fill_rect(80, 4, 84, 22, Color::rgb(52, 92, 148));
+            pool.draw_text(86, 7, "[Run .thz]", Color::rgb(240, 246, 255), None);
+            174
+        } else {
+            84
+        };
+        pool.draw_text(path_x, 7, &self.file_path, Color::rgb(218, 178, 86), None);
 
         let visible_rows = ((pool.height as i32 - 54) / GLYPH_H as i32).max(1) as usize;
         if self.cur_row < self.scroll_y {
@@ -189,7 +249,26 @@ impl EditorClient {
             let py = 34 + (i as i32) * (GLYPH_H as i32);
             let ln = format!("{:>3}", row_idx + 1);
             pool.draw_text(6, py, &ln, Color::rgb(110, 124, 145), None);
-            pool.draw_text(44, py, &self.lines[row_idx], Color::rgb(226, 232, 240), None);
+            if is_thz {
+                let spans = classify_line_spans(&self.lines[row_idx]);
+                for (ci, ch) in self.lines[row_idx].chars().enumerate() {
+                    let col = match spans.get(ci).copied().unwrap_or(HighlightKind::Default) {
+                        HighlightKind::Comment => Color::rgb(112, 148, 122),
+                        HighlightKind::String => Color::rgb(232, 198, 108),
+                        HighlightKind::Number => Color::rgb(238, 152, 98),
+                        HighlightKind::Keyword => Color::rgb(118, 196, 248),
+                        HighlightKind::Contract => Color::rgb(218, 140, 242),
+                        HighlightKind::Type => Color::rgb(104, 224, 196),
+                        HighlightKind::Builtin => Color::rgb(244, 176, 118),
+                        HighlightKind::Default => Color::rgb(226, 232, 240),
+                    };
+                    let mut buf = [0u8; 4];
+                    let s = ch.encode_utf8(&mut buf);
+                    pool.draw_text(44 + (ci as i32) * (GLYPH_W as i32), py, s, col, None);
+                }
+            } else {
+                pool.draw_text(44, py, &self.lines[row_idx], Color::rgb(226, 232, 240), None);
+            }
 
             if focused && row_idx == self.cur_row {
                 let cx = 44 + (self.cur_col as i32) * (GLYPH_W as i32);

@@ -13,6 +13,9 @@ members = [
     "crates/thz-win32",
     "crates/thz-arch",
     "crates/thz-forensics",
+    "crates/thz-re",
+    "crates/thz-lang",
+    "crates/thz-escpos",
 ]
 exclude = [
     "crates/thz-uefi",

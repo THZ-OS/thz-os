@@ -4,6 +4,7 @@ extern crate alloc;
 
 pub mod fb;
 pub mod font;
+pub mod guardian;
 pub mod kernel;
 pub mod keymap;
 pub mod proc;
@@ -12,6 +13,7 @@ pub mod vfs;
 pub mod vt;
 
 pub use fb::{Color, Framebuffer};
+pub use guardian::CpuGuardian;
 pub use kernel::Kernel;
 pub use proc::{ProcState, Process, ProcessTable, Signal};
 pub use sysctl::SysctlMib;

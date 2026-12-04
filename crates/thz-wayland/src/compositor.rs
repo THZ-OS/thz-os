@@ -9,7 +9,9 @@ use thz_kernel::Kernel;
 
 use crate::clients::bench::BenchClient;
 use crate::clients::editor::EditorClient;
+use crate::clients::escpos::EscPosClient;
 use crate::clients::files::FilesClient;
+use crate::clients::re::ReClient;
 use crate::clients::sysmon::SysmonClient;
 use crate::clients::terminal::TerminalClient;
 use crate::clients::{ClientAction, WaylandClient};
@@ -156,6 +158,16 @@ impl WaylandCompositor {
         self.add_window(kernel, x, y, w, h, WaylandClient::Bench(bench));
     }
 
+    pub fn spawn_re(&mut self, kernel: &mut Kernel, path: &str, x: i32, y: i32, w: u32, h: u32) {
+        let re = ReClient::open(path, kernel);
+        self.add_window(kernel, x, y, w, h, WaylandClient::Reverse(re));
+    }
+
+    pub fn spawn_escpos(&mut self, kernel: &mut Kernel, x: i32, y: i32, w: u32, h: u32) {
+        let pos = EscPosClient::open(kernel);
+        self.add_window(kernel, x, y, w, h, WaylandClient::EscPos(pos));
+    }
+
     fn add_window(
         &mut self,
         kernel: &mut Kernel,
@@ -241,6 +253,15 @@ impl WaylandCompositor {
             if ev.keycode == keycode::ENTER {
                 let offset = (self.windows.len() as i32) * 24;
                 self.spawn_terminal(kernel, 80 + offset, 80 + offset, 640, 420);
+                return;
+            }
+            if ev.ch.map(|c| c.to_ascii_lowercase()) == Some('b') {
+                if kernel.guardian.brake_active {
+                    kernel.guardian.release_brake(&mut kernel.procs);
+                } else {
+                    kernel.guardian.engage_brake(&mut kernel.procs);
+                }
+                kernel.sync_dynamic_proc_and_sysctl();
                 return;
             }
         }
@@ -402,7 +423,7 @@ impl WaylandCompositor {
                 );
                 return;
             }
-            // Quick-launch panel buttons: +Term, +Files, +Edit, +Bench
+            // Quick-launch panel buttons: +Term, +Files, +Edit, +Bench, +RE, [CG:OK/BRK]
             let qx0 = wm_x0 + 140;
             let off = (self.windows.len() as i32 % 5) * 24;
             if (qx0..qx0 + 60).contains(&self.seat.pointer_x) {
@@ -421,14 +442,27 @@ impl WaylandCompositor {
                 self.spawn_bench(kernel, 190 + off, 105 + off, 540, 380);
                 return;
             }
+            if (qx0 + 280..qx0 + 326).contains(&self.seat.pointer_x) {
+                self.spawn_re(kernel, "/usr/share/samples/probe.elf", 160 + off, 90 + off, 600, 420);
+                return;
+            }
+            if (qx0 + 332..qx0 + 406).contains(&self.seat.pointer_x) {
+                if kernel.guardian.brake_active {
+                    kernel.guardian.release_brake(&mut kernel.procs);
+                } else {
+                    kernel.guardian.engage_brake(&mut kernel.procs);
+                }
+                kernel.sync_dynamic_proc_and_sysctl();
+                return;
+            }
             self.launcher_open = false;
             return;
         }
 
         // Launcher dropdown clicks
         if self.launcher_open {
-            if (6..230).contains(&self.seat.pointer_x) && (PANEL_H..PANEL_H + 7 * 28).contains(&self.seat.pointer_y) {
-                let item = (self.seat.pointer_y - PANEL_H) / 28;
+            if (6..250).contains(&self.seat.pointer_x) && (PANEL_H..PANEL_H + 9 * 26).contains(&self.seat.pointer_y) {
+                let item = (self.seat.pointer_y - PANEL_H) / 26;
                 self.launcher_open = false;
                 let off = (self.windows.len() as i32 % 5) * 28;
                 match item {
@@ -437,8 +471,10 @@ impl WaylandCompositor {
                     2 => self.spawn_editor(kernel, "/home/root/README.txt", 140 + off, 95 + off, 620, 420),
                     3 => self.spawn_sysmon(kernel, 180 + off, 105 + off, 480, 440),
                     4 => self.spawn_bench(kernel, 210 + off, 115 + off, 540, 380),
-                    5 => self.pending_action = Some(ClientAction::SwitchVt(0)),
-                    6 => self.pending_action = Some(ClientAction::Reboot),
+                    5 => self.spawn_re(kernel, "/usr/share/samples/probe.elf", 160 + off, 95 + off, 600, 420),
+                    6 => self.spawn_escpos(kernel, 200 + off, 105 + off, 420, 440),
+                    7 => self.pending_action = Some(ClientAction::SwitchVt(0)),
+                    8 => self.pending_action = Some(ClientAction::Reboot),
                     _ => {}
                 }
                 return;
@@ -524,17 +560,23 @@ impl WaylandCompositor {
             return;
         }
 
-        // Left-side desktop icons (x: 16..96)
-        if (16..96).contains(&self.seat.pointer_x) && self.seat.pointer_y >= PANEL_H + 18 {
-            let slot = (self.seat.pointer_y - (PANEL_H + 18)) / 78;
-            let off = (self.windows.len() as i32 % 5) * 24;
-            match slot {
-                0 => self.spawn_terminal(kernel, 120 + off, 70 + off, 640, 440),
-                1 => self.spawn_files(kernel, 140 + off, 80 + off, 560, 400),
-                2 => self.spawn_editor(kernel, "/home/root/README.txt", 160 + off, 90 + off, 620, 420),
-                3 => self.spawn_sysmon(kernel, 180 + off, 100 + off, 460, 440),
-                4 => self.spawn_bench(kernel, 190 + off, 105 + off, 540, 380),
-                _ => {}
+        // Left-side desktop icons (2-column grid: x in 18..166)
+        if (18..166).contains(&self.seat.pointer_x) && self.seat.pointer_y >= PANEL_H + 14 {
+            let col = (self.seat.pointer_x - 18) / 74;
+            let row = (self.seat.pointer_y - (PANEL_H + 14)) / 70;
+            if col < 2 && row < 5 {
+                let slot = col * 5 + row;
+                let off = (self.windows.len() as i32 % 5) * 24;
+                match slot {
+                    0 => self.spawn_terminal(kernel, 120 + off, 70 + off, 640, 440),
+                    1 => self.spawn_files(kernel, 140 + off, 80 + off, 560, 400),
+                    2 => self.spawn_editor(kernel, "/home/root/README.txt", 160 + off, 90 + off, 620, 420),
+                    3 => self.spawn_sysmon(kernel, 180 + off, 100 + off, 460, 440),
+                    4 => self.spawn_bench(kernel, 190 + off, 105 + off, 540, 380),
+                    5 => self.spawn_re(kernel, "/usr/share/samples/probe.elf", 160 + off, 90 + off, 600, 420),
+                    6 => self.spawn_escpos(kernel, 200 + off, 105 + off, 420, 440),
+                    _ => {}
+                }
             }
         }
     }
@@ -582,6 +624,11 @@ impl WaylandCompositor {
                     }
                     AppLaunch::Sysmon => self.spawn_sysmon(kernel, 180 + off, 100 + off, 460, 440),
                     AppLaunch::Bench => self.spawn_bench(kernel, 190 + off, 105 + off, 540, 380),
+                    AppLaunch::Reverse(file) => {
+                        let p = file.unwrap_or_else(|| "/usr/share/samples/probe.elf".into());
+                        self.spawn_re(kernel, &p, 160 + off, 90 + off, 600, 420);
+                    }
+                    AppLaunch::EscPos => self.spawn_escpos(kernel, 200 + off, 105 + off, 420, 440),
                 }
             }
             other => {
@@ -612,20 +659,25 @@ impl WaylandCompositor {
             kernel.fb.fill_rect(0, b * band_h, w, band_h, Color::rgb(r, g, bl));
         }
 
-        // Left-side clickable desktop icons (honest native THZ-BSD apps)
+        // Left-side clickable desktop icons (2-column grid)
         let desktop_icons = [
             ("TERM", "thz-term", Color::rgb(42, 130, 198)),
             ("FILE", "thz-files", Color::rgb(214, 162, 62)),
             ("EDIT", "thz-edit", Color::rgb(78, 168, 112)),
             ("MON", "thz-sysmon", Color::rgb(142, 98, 196)),
             ("BNCH", "thz-bench", Color::rgb(54, 152, 168)),
+            ("RE", "thz-re", Color::rgb(186, 82, 82)),
+            ("POS", "thz-escpos", Color::rgb(168, 128, 72)),
         ];
         for (idx, (badge, label, col)) in desktop_icons.iter().enumerate() {
-            let iy = PANEL_H + 18 + (idx as i32) * 78;
-            kernel.fb.fill_rect(26, iy, 56, 44, *col);
-            kernel.fb.stroke_rect(26, iy, 56, 44, 1, Color::rgb(220, 232, 248));
-            kernel.fb.draw_text(34, iy + 14, badge, Color::rgb(250, 252, 255), None);
-            kernel.fb.draw_text(24, iy + 49, label, Color::rgb(235, 242, 252), None);
+            let row = (idx % 5) as i32;
+            let col_idx = (idx / 5) as i32;
+            let ix = 20 + col_idx * 74;
+            let iy = PANEL_H + 14 + row * 70;
+            kernel.fb.fill_rect(ix + 6, iy, 54, 40, *col);
+            kernel.fb.stroke_rect(ix + 6, iy, 54, 40, 1, Color::rgb(220, 232, 248));
+            kernel.fb.draw_text(ix + 14, iy + 12, badge, Color::rgb(250, 252, 255), None);
+            kernel.fb.draw_text(ix + 2, iy + 44, label, Color::rgb(235, 242, 252), None);
         }
 
         kernel.fb.draw_text(
@@ -770,19 +822,28 @@ impl WaylandCompositor {
             None,
         );
 
-        // Quick-launch app buttons
+        // Quick-launch app buttons + CpuGuardian pill
         let qx0 = wm_x0 + 140;
         for (dx, bw, lbl) in [
             (0, 60, "+Term"),
             (66, 68, "+Files"),
             (140, 60, "+Edit"),
             (206, 68, "+Bench"),
+            (280, 46, "+RE"),
         ] {
             kernel.fb.fill_rect(qx0 + dx, panel_y + 4, bw, 22, Color::rgb(38, 52, 74));
             kernel.fb.draw_text(qx0 + dx + 6, panel_y + 7, lbl, Color::rgb(220, 235, 250), None);
         }
+        let cg_bg = if kernel.guardian.brake_active {
+            Color::rgb(184, 52, 52)
+        } else {
+            Color::rgb(38, 96, 68)
+        };
+        let cg_lbl = if kernel.guardian.brake_active { "[CG:BRK]" } else { "[CG:OK]" };
+        kernel.fb.fill_rect(qx0 + 332, panel_y + 4, 74, 22, cg_bg);
+        kernel.fb.draw_text(qx0 + 336, panel_y + 7, cg_lbl, Color::rgb(242, 248, 244), None);
 
-        // Right-side sysctl telemetry
+        // Right-side sysctl telemetry (guarded against overlap on narrow widths)
         let used_kb = kernel.sysctl.get("vm.stats.used_kb").unwrap_or("0");
         let stats = format!(
             "procs:{} | mem:{}K | up:{}s | ttyv3",
@@ -790,9 +851,12 @@ impl WaylandCompositor {
             used_kb,
             kernel.uptime_secs()
         );
-        kernel
-            .fb
-            .draw_text(w - (stats.len() as i32 * 8) - 12, panel_y + 7, &stats, Color::rgb(176, 192, 214), None);
+        let stats_x = w - (stats.len() as i32 * 8) - 12;
+        if stats_x > qx0 + 414 {
+            kernel
+                .fb
+                .draw_text(stats_x, panel_y + 7, &stats, Color::rgb(176, 192, 214), None);
+        }
 
         // Bottom taskbar in Desktop mode (Show Desktop, window list, workspace pager)
         if self.wm_profile == WmProfile::Desktop {
@@ -843,16 +907,18 @@ impl WaylandCompositor {
                 "Text Editor (thz-edit)",
                 "System Monitor (thz-sysmon)",
                 "Benchmark Suite (thz-bench)",
+                "Binary Inspector (thz-re)",
+                "Thermal ESC/POS (thz-escpos)",
                 "Switch to ttyv0 (VT1)",
                 "Reboot System",
             ];
-            let mh = (items.len() as i32) * 28 + 4;
-            kernel.fb.fill_rect(6, PANEL_H, 232, mh, Color::rgb(26, 33, 46));
-            kernel.fb.stroke_rect(6, PANEL_H, 232, mh, 1, Color::rgb(78, 98, 128));
+            let mh = (items.len() as i32) * 26 + 6;
+            kernel.fb.fill_rect(6, PANEL_H, 244, mh, Color::rgb(26, 33, 46));
+            kernel.fb.stroke_rect(6, PANEL_H, 244, mh, 1, Color::rgb(78, 98, 128));
             for (i, label) in items.iter().enumerate() {
                 kernel.fb.draw_text(
                     16,
-                    PANEL_H + 6 + (i as i32) * 28,
+                    PANEL_H + 5 + (i as i32) * 26,
                     label,
                     Color::rgb(230, 236, 244),
                     None,

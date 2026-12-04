@@ -711,6 +711,18 @@ pub fn run_utility(
             }
         }
         "forensics" | "triage" => (0, thz_forensics::forensic_triage(kernel), String::new(), None),
+        "thz-re" => run_thz_re(args, kernel, session),
+        "thz" => run_thz_lang(args, kernel, session),
+        "thz-carve" => run_thz_carve(args, kernel, session),
+        "thz-disk" => run_thz_disk(args, kernel, session),
+        "thz-custody" => run_thz_custody(args, kernel, session),
+        "cpuguardian" => run_cpuguardian(args, kernel),
+        "thz-clean" => {
+            let dry_run = args.iter().any(|a| a == "scan" || a == "--dry-run");
+            let ts = kernel.epoch_secs() * 1000;
+            (0, crate::clean::run_clean(&mut kernel.vfs, dry_run, ts), String::new(), None)
+        }
+        "thz-escpos" => run_thz_escpos(args, kernel, session),
         "ifconfig" => (
             0,
             "lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384\n\
@@ -837,10 +849,11 @@ pub fn run_utility(
                        Files:    ls cd pwd cat echo mkdir rmdir rm cp mv touch stat chmod ln find tree grep head tail wc sort uniq df mount\n\
                        System:   uname sysctl dmesg ps top vmstat free kill uptime date id whoami hostname env export unset clear history\n\
                        System:   uname sysctl dmesg ps top vmstat free kill uptime date id whoami hostname env export unset clear history\n\
-                       Sec/Dev:  sha256sum hexdump strings base64 forensics ifconfig netstat wine winecfg\n\
-                       Packages: thzpkg [avail|search|install|convert|remove|list|info|verify|pack]\n\
+                       Sec/Dev:  sha256sum hexdump strings base64 forensics thz-re thz thz-carve thz-disk thz-custody\n\
+                       System+:  cpuguardian thz-clean thz-escpos thz-bench ifconfig netstat wine winecfg\n\
+                       Packages: thzpkg [avail|ports|build|search|install|convert|remove|list|info|verify|pack]\n\
                        Desktop:  thz-wm [mate|openbox|i3|fluxbox|status] | kbdmap [br-abnt2|us] | startx | reboot | halt\n\
-                       Docs:     man [thz-bsd|sh|sysctl|wayland|hier|vt|loader|thzpkg|wine|forensics]\n";
+                       Docs:     man [thz-bsd|sh|sysctl|wayland|hier|vt|loader|thzpkg|wine|forensics|re|thz|cpuguardian|escpos]\n";
             (0, out.into(), String::new(), None)
         }
         _ => (127, String::new(), format!("{}: command not found\n", cmd), None),
@@ -1211,4 +1224,492 @@ fn collect_tree(vfs: &Vfs, path: &str, prefix: &str, out: &mut String) {
             }
         }
     }
+}
+
+struct KernelThzHost<'a> {
+    kernel: &'a mut Kernel,
+    cwd: &'a str,
+}
+
+impl<'a> thz_lang::ThzHost for KernelThzHost<'a> {
+    fn read_file(&mut self, path: &str) -> Result<String, String> {
+        let abs = Vfs::normalize_path(self.cwd, path);
+        self.kernel
+            .vfs
+            .read_file(&abs)
+            .map(|b| String::from_utf8_lossy(&b).to_string())
+            .map_err(|e| format!("{}: {}", abs, e))
+    }
+
+    fn write_file(&mut self, path: &str, data: &str) -> Result<usize, String> {
+        let abs = Vfs::normalize_path(self.cwd, path);
+        let ts = self.kernel.epoch_secs() * 1000;
+        self.kernel
+            .vfs
+            .write_file(&abs, data.as_bytes(), 0o644, ts)
+            .map(|_| data.len())
+            .map_err(|e| format!("{}: {}", abs, e))
+    }
+
+    fn file_exists(&self, path: &str) -> bool {
+        let abs = Vfs::normalize_path(self.cwd, path);
+        self.kernel.vfs.stat(&abs).is_ok()
+    }
+
+    fn sha256_hex(&self, text: &str) -> String {
+        thz_forensics::sha256_hex(text.as_bytes())
+    }
+
+    fn sysctl_get(&self, key: &str) -> Option<String> {
+        self.kernel.sysctl.get(key).ok().map(|s| s.to_string())
+    }
+
+    fn uptime_secs(&self) -> u64 {
+        self.kernel.uptime_secs()
+    }
+}
+
+fn run_thz_lang(
+    args: &[String],
+    kernel: &mut Kernel,
+    session: &ShellSession,
+) -> (i32, String, String, Option<ShellAction>) {
+    let sub = args.first().map(|s| s.as_str()).unwrap_or("help");
+    match sub {
+        "run" | "check" | "disasm" => {
+            let Some(file) = args.get(1) else {
+                return (1, String::new(), format!("usage: thz {} <file.thz>\n", sub), None);
+            };
+            let abs = Vfs::normalize_path(&session.cwd, file);
+            let bytes = match kernel.vfs.read_file(&abs) {
+                Ok(b) => b,
+                Err(e) => return (1, String::new(), format!("thz: {}: {}\n", file, e), None),
+            };
+            let src = String::from_utf8_lossy(&bytes).to_string();
+            if sub == "check" {
+                return match thz_lang::check_source(&src) {
+                    Ok(c) => (
+                        0,
+                        format!("OK: {} ({} ops, {} main insts)\n", c.name, c.ops.len(), c.main_code.len()),
+                        String::new(),
+                        None,
+                    ),
+                    Err(e) => (1, String::new(), format!("thz check: {}\n", e), None),
+                };
+            }
+            if sub == "disasm" {
+                return match thz_lang::check_source(&src) {
+                    Ok(c) => (0, c.disasm_listing(), String::new(), None),
+                    Err(e) => (1, String::new(), format!("thz disasm: {}\n", e), None),
+                };
+            }
+            let budget = kernel.guardian.lang_step_budget();
+            let mut host = KernelThzHost {
+                kernel,
+                cwd: &session.cwd,
+            };
+            match thz_lang::run_source(&src, &mut host, budget) {
+                Ok(rep) => {
+                    let mut out = rep.output;
+                    out.push_str(&format!(
+                        "[thz-lang] {} finished in {} steps (arenas={})\n",
+                        rep.program_name, rep.steps_executed, rep.arenas_entered
+                    ));
+                    (0, out, String::new(), None)
+                }
+                Err(e) => (1, String::new(), format!("thz run: {}\n", e), None),
+            }
+        }
+        "eval" => {
+            let code = args[1..].join(" ");
+            if code.is_empty() {
+                return (1, String::new(), "usage: thz eval \"<code...>\"\n".into(), None);
+            }
+            let budget = kernel.guardian.lang_step_budget();
+            let mut host = KernelThzHost {
+                kernel,
+                cwd: &session.cwd,
+            };
+            match thz_lang::run_source(&code, &mut host, budget) {
+                Ok(rep) => {
+                    let out = if rep.output.is_empty() {
+                        format!("{}\n", rep.return_value.display_str())
+                    } else {
+                        rep.output
+                    };
+                    (0, out, String::new(), None)
+                }
+                Err(e) => (1, String::new(), format!("thz eval: {}\n", e), None),
+            }
+        }
+        _ => (
+            0,
+            "THZ-LANG Compiler & Bytecode VM:\n  thz run <file.thz>\n  thz check <file.thz>\n  thz disasm <file.thz>\n  thz eval \"<code...>\"\n".into(),
+            String::new(),
+            None,
+        ),
+    }
+}
+
+fn run_thz_re(
+    args: &[String],
+    kernel: &mut Kernel,
+    session: &ShellSession,
+) -> (i32, String, String, Option<ShellAction>) {
+    let sub = args.first().map(|s| s.as_str()).unwrap_or("gui");
+    if sub == "gui" {
+        let file = args.get(1).map(|p| Vfs::normalize_path(&session.cwd, p));
+        return (
+            0,
+            "Launching thz-re...\n".into(),
+            String::new(),
+            Some(ShellAction::LaunchApp(AppLaunch::Reverse(file))),
+        );
+    }
+    let Some(file) = args.get(1) else {
+        return (
+            1,
+            String::new(),
+            "usage: thz-re [gui|info|disasm|entropy|recomp] <file>\n".into(),
+            None,
+        );
+    };
+    let abs = Vfs::normalize_path(&session.cwd, file);
+    let data = match kernel.vfs.read_file(&abs) {
+        Ok(b) => b,
+        Err(e) => return (1, String::new(), format!("thz-re: {}: {}\n", file, e), None),
+    };
+    let report = thz_re::analyze_binary(&data);
+    match sub {
+        "info" | "entropy" => {
+            let mut out = format!(
+                "=== THZ-RE Binary Report: {} ===\n\
+                 Format  : {} ({}, {}-bit, {} endian)\n\
+                 Entry   : {:#010x} | Size: {} B\n\
+                 Entropy : {:.3} bits/byte {} {}\n",
+                abs,
+                report.format.name(),
+                report.arch,
+                report.bits,
+                report.endian,
+                report.entry_point,
+                data.len(),
+                report.overall_entropy,
+                thz_re::entropy_bar(report.overall_entropy, 16),
+                if report.packed_suspect { "[PACKED SUSPECT]" } else { "" }
+            );
+            if !report.sections.is_empty() {
+                out.push_str("\nSections:\n");
+                for s in &report.sections {
+                    out.push_str(&format!(
+                        "  {:<12} vaddr={:#010x} off={:#06x} sz={:<6} {:<3} ent={:.2} {}\n",
+                        s.name,
+                        s.vaddr,
+                        s.file_offset,
+                        s.size,
+                        s.flags,
+                        s.entropy,
+                        thz_re::entropy_bar(s.entropy, 10)
+                    ));
+                }
+            }
+            if !report.imports.is_empty() {
+                out.push_str(&format!("\nImports: {}\n", report.imports.join(", ")));
+            }
+            (0, out, String::new(), None)
+        }
+        "disasm" => {
+            let max_n: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(32);
+            let start = report.code_offset.min(data.len());
+            let end = start.saturating_add(report.code_size).min(data.len());
+            let code = if start < end { &data[start..end] } else { &data[..] };
+            let insns = thz_re::disassemble_x86(code, report.entry_point, report.bits == 64, max_n);
+            let mut out = format!("Disassembly ({} insns, base={:#x}):\n", insns.len(), report.entry_point);
+            for insn in insns {
+                out.push_str(&format!(
+                    "  {:#010x}  {:<20} {} {}\n",
+                    insn.addr, insn.bytes_hex, insn.mnemonic, insn.operands
+                ));
+            }
+            (0, out, String::new(), None)
+        }
+        "recomp" => {
+            let start = report.code_offset.min(data.len());
+            let end = start.saturating_add(report.code_size).min(data.len());
+            let code = if start < end { &data[start..end] } else { &data[..] };
+            let insns = thz_re::disassemble_x86(code, report.entry_point, report.bits == 64, 64);
+            let stub = thz_re::generate_recomp_stub(&abs, &report, &insns);
+            if let Some(out_path) = args.get(2) {
+                let abs_out = Vfs::normalize_path(&session.cwd, out_path);
+                let ts = kernel.epoch_secs() * 1000;
+                if let Err(e) = kernel.vfs.write_file(&abs_out, stub.as_bytes(), 0o644, ts) {
+                    return (1, String::new(), format!("thz-re recomp: {}\n", e), None);
+                }
+                return (0, format!("Generated recomp stub -> {} ({} bytes)\n", abs_out, stub.len()), String::new(), None);
+            }
+            (0, stub, String::new(), None)
+        }
+        _ => (
+            1,
+            String::new(),
+            "usage: thz-re [gui|info|disasm|entropy|recomp] <file>\n".into(),
+            None,
+        ),
+    }
+}
+
+fn run_thz_carve(
+    args: &[String],
+    kernel: &mut Kernel,
+    session: &ShellSession,
+) -> (i32, String, String, Option<ShellAction>) {
+    let Some(img_arg) = args.first() else {
+        return (1, String::new(), "usage: thz-carve <image_file> [out_dir]\n".into(), None);
+    };
+    let abs = Vfs::normalize_path(&session.cwd, img_arg);
+    let data = match kernel.vfs.read_file(&abs) {
+        Ok(b) => b,
+        Err(e) => return (1, String::new(), format!("thz-carve: {}: {}\n", img_arg, e), None),
+    };
+    let out_dir = args
+        .get(1)
+        .map(|s| Vfs::normalize_path(&session.cwd, s))
+        .unwrap_or_else(|| "/tmp/carved".into());
+    let ts = kernel.epoch_secs() * 1000;
+    match thz_forensics::carve_to_vfs(&mut kernel.vfs, &data, &out_dir, ts) {
+        Ok(items) => {
+            if items.is_empty() {
+                return (0, "No known magic signatures found.\n".into(), String::new(), None);
+            }
+            let mut out = format!("Carved {} artifact(s) into {}:\n", items.len(), out_dir);
+            for (c, path) in items {
+                out.push_str(&format!(
+                    "  {}  {:<12} off={:#08x} sz={:<6} sha256={}\n",
+                    path,
+                    c.kind,
+                    c.offset,
+                    c.size,
+                    &c.sha256[..16]
+                ));
+            }
+            (0, out, String::new(), None)
+        }
+        Err(e) => (1, String::new(), format!("thz-carve: {}\n", e), None),
+    }
+}
+
+fn run_thz_disk(
+    args: &[String],
+    kernel: &Kernel,
+    session: &ShellSession,
+) -> (i32, String, String, Option<ShellAction>) {
+    let Some(img_arg) = args.first() else {
+        return (1, String::new(), "usage: thz-disk <image_file>\n".into(), None);
+    };
+    let abs = Vfs::normalize_path(&session.cwd, img_arg);
+    match kernel.vfs.read_file(&abs) {
+        Ok(b) => (0, thz_forensics::inspect_disk_image(&b), String::new(), None),
+        Err(e) => (1, String::new(), format!("thz-disk: {}: {}\n", img_arg, e), None),
+    }
+}
+
+fn run_thz_custody(
+    args: &[String],
+    kernel: &mut Kernel,
+    session: &ShellSession,
+) -> (i32, String, String, Option<ShellAction>) {
+    let sub = args.first().map(|s| s.as_str()).unwrap_or("help");
+    match sub {
+        "collect" => {
+            let mut out_path: Option<String> = None;
+            let mut targets = Vec::new();
+            let mut i = 1usize;
+            while i < args.len() {
+                if args[i] == "-o" && i + 1 < args.len() {
+                    out_path = Some(Vfs::normalize_path(&session.cwd, &args[i + 1]));
+                    i += 2;
+                } else {
+                    targets.push(Vfs::normalize_path(&session.cwd, &args[i]));
+                    i += 1;
+                }
+            }
+            if targets.is_empty() {
+                targets.push("/etc".into());
+            }
+            let case_id = format!("CASE-{}", kernel.epoch_secs());
+            match thz_forensics::generate_custody_markdown(kernel, &targets, &case_id) {
+                Ok((md, merkle, count)) => {
+                    if let Some(p) = out_path {
+                        let ts = kernel.epoch_secs() * 1000;
+                        if let Err(e) = kernel.vfs.write_file(&p, md.as_bytes(), 0o644, ts) {
+                            return (1, String::new(), format!("thz-custody: {}\n", e), None);
+                        }
+                        return (
+                            0,
+                            format!("Custody report saved to {} ({} artifacts, Merkle: {})\n", p, count, merkle),
+                            String::new(),
+                            None,
+                        );
+                    }
+                    (0, md, String::new(), None)
+                }
+                Err(e) => (1, String::new(), format!("thz-custody: {}\n", e), None),
+            }
+        }
+        "verify" => {
+            let Some(rep) = args.get(1) else {
+                return (1, String::new(), "usage: thz-custody verify <report.md>\n".into(), None);
+            };
+            let abs = Vfs::normalize_path(&session.cwd, rep);
+            let bytes = match kernel.vfs.read_file(&abs) {
+                Ok(b) => b,
+                Err(e) => return (1, String::new(), format!("thz-custody verify: {}\n", e), None),
+            };
+            let txt = String::from_utf8_lossy(&bytes);
+            let v = thz_forensics::verify_custody_markdown(&kernel.vfs, &txt);
+            let ok = v.modified.is_empty() && v.missing.is_empty() && v.expected_merkle == v.actual_merkle;
+            let mut out = format!(
+                "Custody Verification: {}\nIntact: {} | Modified: {} | Missing: {}\nExpected Merkle: {}\nActual Merkle  : {}\n",
+                if ok { "INTACT" } else { "TAMPERED/MISMATCH" },
+                v.intact,
+                v.modified.len(),
+                v.missing.len(),
+                v.expected_merkle,
+                v.actual_merkle
+            );
+            for m in &v.modified {
+                out.push_str(&format!("  [MODIFIED] {}\n", m));
+            }
+            for m in &v.missing {
+                out.push_str(&format!("  [MISSING]  {}\n", m));
+            }
+            (if ok { 0 } else { 1 }, out, String::new(), None)
+        }
+        _ => (
+            0,
+            "usage: thz-custody collect <path...> [-o report.md] | verify <report.md>\n".into(),
+            String::new(),
+            None,
+        ),
+    }
+}
+
+fn run_cpuguardian(args: &[String], kernel: &mut Kernel) -> (i32, String, String, Option<ShellAction>) {
+    let sub = args.first().map(|s| s.as_str()).unwrap_or("status");
+    match sub {
+        "brake" | "stop" => {
+            let n = kernel.guardian.engage_brake(&mut kernel.procs);
+            kernel.sync_dynamic_proc_and_sysctl();
+            (0, format!("CpuGuardian BRAKE engaged: {} user process(es) suspended\n", n), String::new(), None)
+        }
+        "release" | "resume" => {
+            let n = kernel.guardian.release_brake(&mut kernel.procs);
+            kernel.sync_dynamic_proc_and_sysctl();
+            (0, format!("CpuGuardian BRAKE released: {} process(es) resumed\n", n), String::new(), None)
+        }
+        "budget" => {
+            let Some(ms) = args.get(1).and_then(|s| s.parse::<f64>().ok()) else {
+                return (1, String::new(), "usage: cpuguardian budget <ms>\n".into(), None);
+            };
+            kernel.guardian.frame_budget_ms = ms.max(1.0);
+            (0, format!("CpuGuardian frame budget set to {:.1} ms\n", kernel.guardian.frame_budget_ms), String::new(), None)
+        }
+        _ => (
+            0,
+            format!(
+                "CpuGuardian Status:\n  Enabled       : {}\n  Brake Active  : {}\n  Frame Delta   : {:.2} ms (peak {:.2} ms, budget {:.1} ms)\n  Overload Evts : {}\n  Frozen PIDs   : {}\n",
+                kernel.guardian.enabled,
+                kernel.guardian.brake_active,
+                kernel.guardian.last_delta_ms,
+                kernel.guardian.peak_delta_ms,
+                kernel.guardian.frame_budget_ms,
+                kernel.guardian.overload_events,
+                kernel.guardian.frozen_pids.len()
+            ),
+            String::new(),
+            None,
+        ),
+    }
+}
+
+fn run_thz_escpos(
+    args: &[String],
+    kernel: &mut Kernel,
+    session: &ShellSession,
+) -> (i32, String, String, Option<ShellAction>) {
+    let sub = args.first().map(|s| s.as_str()).unwrap_or("gui");
+    let send_uart = args.iter().any(|a| a == "--uart");
+    let ts = kernel.epoch_secs() * 1000;
+
+    if sub == "gui" {
+        return (
+            0,
+            "Launching thz-escpos...\n".into(),
+            String::new(),
+            Some(ShellAction::LaunchApp(AppLaunch::EscPos)),
+        );
+    }
+
+    if sub == "inspect" {
+        let path = args
+            .get(1)
+            .map(|p| Vfs::normalize_path(&session.cwd, p))
+            .unwrap_or_else(|| "/var/spool/escpos/last.escpos".into());
+        return match kernel.vfs.read_file(&path) {
+            Ok(b) => (0, thz_escpos::inspect_escpos(&b), String::new(), None),
+            Err(e) => (1, String::new(), format!("thz-escpos inspect: {}\n", e), None),
+        };
+    }
+
+    let bytes = match sub {
+        "test" => thz_escpos::build_selftest_ticket(&kernel.boot_info.arch, "1.0-RELEASE"),
+        "custody" => {
+            let targets = alloc::vec![String::from("/etc")];
+            let case_id = format!("CASE-{}", kernel.epoch_secs());
+            let (_, merkle, cnt) = thz_forensics::generate_custody_markdown(kernel, &targets, &case_id)
+                .unwrap_or_else(|_| (String::new(), thz_forensics::sha256_hex(b"empty"), 0));
+            thz_escpos::build_custody_ticket(&case_id, &merkle, cnt, kernel.epoch_secs())
+        }
+        "text" => {
+            let msg_parts: Vec<&str> = args[1..]
+                .iter()
+                .filter(|a| a.as_str() != "--uart")
+                .map(|s| s.as_str())
+                .collect();
+            if msg_parts.is_empty() {
+                thz_escpos::build_custom_ticket("THZ-BSD THERMAL", &["THZ-BSD Serial Print"])
+            } else {
+                thz_escpos::build_custom_ticket("THZ-BSD THERMAL", &msg_parts)
+            }
+        }
+        _ => {
+            return (
+                0,
+                "usage: thz-escpos [gui|test|custody|text <msg>|inspect <file>] [--uart]\n".into(),
+                String::new(),
+                None,
+            );
+        }
+    };
+
+    let _ = kernel.vfs.mkdir_p("/var/spool/escpos", 0o755, ts);
+    let _ = kernel.vfs.write_file("/var/spool/escpos/last.escpos", &bytes, 0o644, ts);
+    if send_uart {
+        for &b in &bytes {
+            if kernel.serial_out.len() >= 16_384 {
+                kernel.serial_out.pop_front();
+            }
+            kernel.serial_out.push_back(b);
+        }
+    }
+    (
+        0,
+        format!(
+            "Spool updated (/var/spool/escpos/last.escpos, {} bytes){}\n",
+            bytes.len(),
+            if send_uart { " + sent to UART0/COM1" } else { "" }
+        ),
+        String::new(),
+        None,
+    )
 }

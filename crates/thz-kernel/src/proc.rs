@@ -29,6 +29,8 @@ pub enum Signal {
     SIGINT = 2,
     SIGKILL = 9,
     SIGTERM = 15,
+    SIGCONT = 18,
+    SIGSTOP = 19,
 }
 
 #[derive(Clone, Debug)]
@@ -104,8 +106,23 @@ impl ProcessTable {
             Signal::SIGKILL | Signal::SIGTERM | Signal::SIGINT => {
                 self.procs.remove(idx);
             }
+            Signal::SIGSTOP => {
+                self.procs[idx].state = ProcState::Stop;
+            }
+            Signal::SIGCONT => {
+                self.procs[idx].state = ProcState::Run;
+            }
         }
         Ok(())
+    }
+
+    pub fn set_state(&mut self, pid: u32, state: ProcState) -> bool {
+        if let Some(p) = self.procs.iter_mut().find(|p| p.pid == pid) {
+            p.state = state;
+            true
+        } else {
+            false
+        }
     }
 
     pub fn kill_by_command(&mut self, cmd: &str) {
