@@ -66,11 +66,7 @@ $OverlayTar = Join-Path $SeedStage "overlay.tar"
 if ($LASTEXITCODE -ne 0) { throw "Failed to create overlay.tar" }
 
 $MetaData = "instance-id: thz-bsd-native-1`nlocal-hostname: thz-bsd`n"
-$UserData = @"
-#cloud-config
-runcmd:
-  - [ sh, -c, "mkdir -p /mnt/thzseed && mount -t cd9660 /dev/cd0 /mnt/thzseed && sh /mnt/thzseed/provision.sh && umount /mnt/thzseed && shutdown -p now" ]
-"@
+$UserData = "#cloud-config`nruncmd:`n  - `"mkdir -p /mnt/thzseed && (umount /dev/cd0 2>/dev/null || true) && mount -t cd9660 /dev/cd0 /mnt/thzseed && sh /mnt/thzseed/provision.sh && umount /mnt/thzseed && shutdown -p now`"`n"
 [System.IO.File]::WriteAllText((Join-Path $SeedStage "meta-data"), $MetaData)
 [System.IO.File]::WriteAllText((Join-Path $SeedStage "user-data"), $UserData)
 
