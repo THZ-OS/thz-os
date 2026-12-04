@@ -1,5 +1,8 @@
 # Automated THZ-BSD Native (FreeBSD 14.2-RELEASE + Linuxulator) Image Builder
 param(
+    [string]$Release = "14.5-RELEASE",
+    [ValidateSet("ufs", "zfs")]
+    [string]$Fs = "ufs",
     [string]$ImageSize = "20G",
     [switch]$SkipProvision,
     [switch]$ForceRedownload
@@ -11,9 +14,9 @@ $CacheDir = Join-Path $PSScriptRoot "cache"
 $DistDir = Join-Path $RepoRoot "dist"
 New-Item -ItemType Directory -Force -Path $CacheDir, $DistDir | Out-Null
 
-$FreeBsdUrl = "https://download.freebsd.org/releases/VM-IMAGES/14.2-RELEASE/amd64/Latest/FreeBSD-14.2-RELEASE-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz"
-$XzPath = Join-Path $CacheDir "FreeBSD-14.2-RELEASE-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz"
-$BaseQcow = Join-Path $CacheDir "freebsd-14.2-base.qcow2"
+$FreeBsdUrl = "https://download.freebsd.org/releases/VM-IMAGES/$Release/amd64/Latest/FreeBSD-$Release-amd64-BASIC-CLOUDINIT-$Fs.qcow2.xz"
+$XzPath = Join-Path $CacheDir "FreeBSD-$Release-amd64-BASIC-CLOUDINIT-$Fs.qcow2.xz"
+$BaseQcow = Join-Path $CacheDir "freebsd-$Release-$Fs-base.qcow2"
 $OutQcow = Join-Path $DistDir "thz-bsd-native-amd64.qcow2"
 $OutVdi = Join-Path $DistDir "thz-bsd-native-amd64.vdi"
 $SeedIso = Join-Path $CacheDir "thz-seed.iso"
@@ -25,7 +28,7 @@ if (-not $qemu -or -not $qemuImg) {
 }
 
 if ($ForceRedownload -or -not (Test-Path $XzPath)) {
-    Write-Host "Downloading FreeBSD 14.2-RELEASE amd64 CloudInit VM image..." -ForegroundColor Cyan
+    Write-Host "Downloading FreeBSD $Release amd64 CloudInit ($Fs) VM image..." -ForegroundColor Cyan
     Invoke-WebRequest -Uri $FreeBsdUrl -OutFile $XzPath -UseBasicParsing
 }
 
@@ -62,8 +65,8 @@ runcmd:
 
 $wslStage = (& wsl wslpath -u $SeedStage).Trim()
 $wslIso = (& wsl wslpath -u $SeedIso).Trim()
-& wsl sh -c "if command -v genisoimage >/dev/null 2>&1; then genisoimage -output '$wslIso' -volid cidata -joliet -rock '$wslStage'; elif command -v xorriso >/dev/null 2>&1; then xorriso -as mkisofs -o '$wslIso' -V cidata -J -R '$wslStage'; else echo 'Install genisoimage or xorriso in WSL' >&2; exit 1; fi"
-if ($LASTEXITCODE -ne 0) { throw "Failed to build cidata seed ISO in WSL (install genisoimage or xorriso)" }
+& wsl sh -c "if ! command -v genisoimage >/dev/null 2>&1 && ! command -v xorriso >/dev/null 2>&1; then sudo apt-get update && sudo apt-get install -y genisoimage; fi; if command -v genisoimage >/dev/null 2>&1; then genisoimage -output '$wslIso' -volid cidata -joliet -rock '$wslStage'; else xorriso -as mkisofs -o '$wslIso' -V cidata -J -R '$wslStage'; fi"
+if ($LASTEXITCODE -ne 0) { throw "Failed to build cidata seed ISO in WSL" }
 
 if (-not $SkipProvision) {
     Write-Host "Booting QEMU to provision THZ-BSD Native (Wayland, MATE, Fluxbox, LibreOffice, Linuxulator)..." -ForegroundColor Green
