@@ -1,6 +1,8 @@
 # THZ-BSD Native (FreeBSD 14.2-RELEASE amd64) package manifest
 # Wayland + X11/XWayland + Display Manager
 xorg-minimal
+xf86-video-vesa
+xf86-video-scfb
 xwayland
 labwc
 wayfire

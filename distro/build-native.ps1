@@ -76,6 +76,7 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to build cidata seed ISO with thz-mkima
 
 if (-not $SkipProvision) {
     Write-Host "Booting QEMU to provision THZ-BSD Native (Wayland, MATE, Fluxbox, LibreOffice, Linuxulator)..." -ForegroundColor Green
+    Write-Host "This downloads & installs packages inside the VM and may take 5-15 minutes; please wait until QEMU powers off." -ForegroundColor Yellow
     & $qemu.Source `
         -m 4096 -smp 2 `
         -drive "file=$OutQcow,format=qcow2,if=virtio" `

@@ -29,11 +29,25 @@ else
 fi
 chmod +x /usr/local/bin/thz-linux /usr/local/sbin/thz-bootstrap-linux
 
-echo "=== [3/6] Merging rc.conf.thz ==="
+echo "=== [3/6] Merging rc.conf.thz & configuring Video console + LightDM ==="
 while IFS= read -r kv; do
     [ -z "$kv" ] && continue
     sysrc "$kv"
 done < /etc/rc.conf.thz
+sysrc firstboot_freebsd_update_enable="NO" || true
+
+# Prefer VGA/Video console as primary so QEMU/VirtualBox window shows boot & login
+if [ -f /boot/loader.conf ]; then
+    sed -i '' 's/console="comconsole,vidconsole"/console="vidconsole,comconsole"/g' /boot/loader.conf || true
+    grep -q '^console=' /boot/loader.conf || echo 'console="vidconsole,comconsole"' >> /boot/loader.conf
+else
+    echo 'console="vidconsole,comconsole"' > /boot/loader.conf
+fi
+
+if [ -f /usr/local/etc/lightdm/lightdm.conf ]; then
+    sed -i '' 's/^#greeter-session=.*/greeter-session=lightdm-gtk-greeter/' /usr/local/etc/lightdm/lightdm.conf || true
+    sed -i '' 's/^#user-session=.*/user-session=mate/' /usr/local/etc/lightdm/lightdm.conf || true
+fi
 
 echo "=== [4/6] Creating default user 'thz' (password: thzbsd) ==="
 if ! pw usershow thz >/dev/null 2>&1; then
