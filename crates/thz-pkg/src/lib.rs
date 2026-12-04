@@ -6,16 +6,20 @@ pub mod codec;
 pub mod foreign;
 pub mod format;
 pub mod manager;
+pub mod ports;
 pub mod repo;
 
 pub use foreign::{decode_any, detect_format, is_pkg_filename, ForeignFormat};
 pub use format::{PkgError, PkgFile, PkgManifest, ThzPkg, MAGIC};
 pub use manager::{
-    convert_to_thzpkg, info, install_bytes, install_from_repo, is_installed, list_available,
-    list_installed, pack_from_vfs, remove, search, verify_installed, InstalledPkg, PKG_CACHE_DIR,
-    PKG_DB_DIR,
+    convert_to_thzpkg, info, install_bytes, install_from_repo, install_from_repo_with_mode,
+    is_installed, list_available, list_installed, pack_from_vfs, remove, search, verify_installed,
+    InstalledPkg, PKG_CACHE_DIR, PKG_DB_DIR,
 };
 pub use repo::seed_builtin_repo;
+pub use ports::{
+    build_from_port, list_ports, BuildOrigin, ThzBuildRecipe, PKG_PORTS_DIR, PKG_SRC_CACHE_DIR,
+};
 
 #[cfg(test)]
 mod tests {
@@ -126,7 +130,34 @@ mod tests {
         assert!(k.vfs.stat("/usr/local/bin/hello-slack").is_ok());
 
         let deb_raw = k.vfs.read_file("/var/cache/thzpkg/hello-deb_1.0.0_noarch.deb").unwrap();
-        let converted = convert_to_thzpkg(&deb_raw, "hello-deb.deb").unwrap();
-        assert_eq!(&converted[0..8], MAGIC);
+        let converted = convert_to_thzpkg(&deb_raw, "hello-deb_1.0.0_noarch.deb").unwrap();
+        assert!(converted.starts_with(MAGIC));
+    }
+
+    #[test]
+    fn thzbuild_source_first_and_binary_fallback() {
+        let mut k = Kernel::boot(BootInfo::default(), 1000.0);
+        seed_builtin_repo(&mut k.vfs, 2000);
+
+        // 1. Source-first priority: bsd-fetch has .thzbuild + .src -> builds from source
+        let built_inst = install_from_repo(&mut k.vfs, "bsd-fetch", 3000).unwrap();
+        assert_eq!(built_inst.len(), 1);
+        assert_eq!(built_inst[0].origin, BuildOrigin::SourceBuild);
+        assert!(k
+            .vfs
+            .stat("/var/cache/thzpkg/bsd-fetch-1.0.0-built.thzpkg")
+            .is_ok());
+
+        // 2. Fallback when .src is missing: remove hello-dev src -> falls back to prebuilt .thzpkg
+        k.vfs
+            .unlink("/var/cache/thzpkg/src/hello-dev-1.0.0.src", 3500)
+            .unwrap();
+        let fb_inst = install_from_repo(&mut k.vfs, "hello-dev", 4000).unwrap();
+        assert_eq!(fb_inst.len(), 1);
+        assert_eq!(fb_inst[0].origin, BuildOrigin::BinaryFallback);
+
+        // 3. Fallback when no .thzbuild exists (foreign .deb): uses prebuilt binary
+        let deb_inst = install_from_repo(&mut k.vfs, "hello-deb", 5000).unwrap();
+        assert_eq!(deb_inst[0].origin, BuildOrigin::BinaryFallback);
     }
 }

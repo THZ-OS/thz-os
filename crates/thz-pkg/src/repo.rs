@@ -7,9 +7,14 @@ use thz_kernel::Vfs;
 
 use crate::format::{PkgFile, PkgManifest, ThzPkg};
 use crate::manager::PKG_CACHE_DIR;
+use crate::ports::{
+    encode_source_bundle, ThzBuildRecipe, PKG_PORTS_DIR, PKG_SRC_CACHE_DIR,
+};
 
 pub fn seed_builtin_repo(vfs: &mut Vfs, now_ms: u64) -> usize {
     let _ = vfs.mkdir_p(PKG_CACHE_DIR, 0o755, now_ms);
+    let _ = vfs.mkdir_p(PKG_SRC_CACHE_DIR, 0o755, now_ms);
+    let _ = vfs.mkdir_p(PKG_PORTS_DIR, 0o755, now_ms);
 
     let packages = vec![
         ThzPkg {
@@ -188,6 +193,31 @@ pub fn seed_builtin_repo(vfs: &mut Vfs, now_ms: u64) -> usize {
 
     let mut count = 0usize;
     for pkg in packages {
+        // Seed `.thzbuild` recipe + source bundle so local source builds take priority
+        let src_path = format!(
+            "{}/{}-{}.src",
+            PKG_SRC_CACHE_DIR, pkg.manifest.name, pkg.manifest.version
+        );
+        let src_bundle = encode_source_bundle(&pkg.files);
+        let _ = vfs.write_file(&src_path, &src_bundle, 0o644, now_ms);
+
+        let port_dir = format!("{}/{}", PKG_PORTS_DIR, pkg.manifest.name);
+        let _ = vfs.mkdir_p(&port_dir, 0o755, now_ms);
+        let recipe = ThzBuildRecipe {
+            prgnam: pkg.manifest.name.clone(),
+            version: pkg.manifest.version.clone(),
+            arch: pkg.manifest.arch.clone(),
+            description: pkg.manifest.description.clone(),
+            maintainer: pkg.manifest.maintainer.clone(),
+            license: pkg.manifest.license.clone(),
+            depends: pkg.manifest.depends.clone(),
+            src_file: src_path,
+            build_stage: "assemble".into(),
+        };
+        let recipe_path = format!("{}/{}.thzbuild", port_dir, pkg.manifest.name);
+        let _ = vfs.write_file(&recipe_path, recipe.serialize().as_bytes(), 0o644, now_ms);
+
+        // Also seed prebuilt `.thzpkg` archive as binary fallback
         let filename = format!("{}/{}-{}.thzpkg", PKG_CACHE_DIR, pkg.manifest.name, pkg.manifest.version);
         let encoded = pkg.encode();
         if vfs.write_file(&filename, &encoded, 0o644, now_ms).is_ok() {

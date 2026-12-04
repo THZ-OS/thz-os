@@ -915,10 +915,11 @@ fn run_thzpkg(
             match thz_pkg::info(&kernel.vfs, name) {
                 Ok(p) => {
                     let mut out = format!(
-                        "Name       : {}\nVersion    : {}\nArch       : {}\nLicense    : {}\nDepends    : {}\nDesc       : {}\nFiles ({}):\n",
+                        "Name       : {}\nVersion    : {}\nArch       : {}\nOrigin     : {}\nLicense    : {}\nDepends    : {}\nDesc       : {}\nFiles ({}):\n",
                         p.manifest.name,
                         p.manifest.version,
                         p.manifest.arch,
+                        p.origin.as_str(),
                         p.manifest.license,
                         if p.manifest.depends.is_empty() {
                             "none".into()
@@ -937,28 +938,80 @@ fn run_thzpkg(
             }
         }
         "install" | "add" => {
-            let Some(target) = args.get(1) else {
-                return (1, String::new(), "usage: thzpkg install <name|file.thzpkg>\n".into(), None);
+            let mut prefer_source = true;
+            let mut target: Option<&String> = None;
+            for a in &args[1..] {
+                if a == "--bin" || a == "--binary" {
+                    prefer_source = false;
+                } else if target.is_none() {
+                    target = Some(a);
+                }
+            }
+            let Some(target) = target else {
+                return (
+                    1,
+                    String::new(),
+                    "usage: thzpkg install <name|file.thzpkg> [--bin]\n".into(),
+                    None,
+                );
             };
             let resolved = if thz_pkg::is_pkg_filename(target) {
                 Vfs::normalize_path(&session.cwd, target)
             } else {
                 target.clone()
             };
-            match thz_pkg::install_from_repo(&mut kernel.vfs, &resolved, ts) {
+            match thz_pkg::install_from_repo_with_mode(&mut kernel.vfs, &resolved, prefer_source, ts) {
                 Ok(installed) => {
                     let mut out = String::new();
                     for p in installed {
                         out.push_str(&format!(
-                            "Installed {}-{} ({} file(s))\n",
+                            "Installed {}-{} ({} file(s)) [{}]\n",
                             p.manifest.name,
                             p.manifest.version,
-                            p.files.len()
+                            p.files.len(),
+                            p.origin.as_str()
                         ));
                     }
                     (0, out, String::new(), None)
                 }
                 Err(e) => (1, String::new(), format!("thzpkg install: {}\n", e), None),
+            }
+        }
+        "build" => {
+            let Some(name) = args.get(1) else {
+                return (1, String::new(), "usage: thzpkg build <port-name>\n".into(), None);
+            };
+            match thz_pkg::build_from_port(&mut kernel.vfs, name, ts) {
+                Ok((pkg, out_path)) => (
+                    0,
+                    format!(
+                        "Built {}-{} from /usr/ports/{}/{}.thzbuild -> {}\n",
+                        pkg.manifest.name, pkg.manifest.version, name, name, out_path
+                    ),
+                    String::new(),
+                    None,
+                ),
+                Err(e) => (1, String::new(), format!("thzpkg build: {}\n", e), None),
+            }
+        }
+        "ports" => {
+            let ports = thz_pkg::list_ports(&kernel.vfs);
+            if ports.is_empty() {
+                (0, "No .thzbuild ports found in /usr/ports/\n".into(), String::new(), None)
+            } else {
+                let mut out = format!("PORT             VERSION  SRC_AVAILABLE  DESCRIPTION\n");
+                for r in ports {
+                    let has_src = if kernel.vfs.stat(&r.src_file).is_ok() {
+                        "yes"
+                    } else {
+                        "no (fallback)"
+                    };
+                    out.push_str(&format!(
+                        "{:<16} {:<8} {:<14} {}\n",
+                        r.prgnam, r.version, has_src, r.description
+                    ));
+                }
+                (0, out, String::new(), None)
             }
         }
         "remove" | "rm" | "delete" => {
@@ -1073,8 +1126,10 @@ fn run_thzpkg(
             let help = "THZ-BSD Package Manager (thzpkg)\n\
                         Commands:\n\
                           thzpkg avail                        List packages (.thzpkg/.deb/.rpm/.tar)\n\
+                          thzpkg ports                        List .thzbuild source ports (/usr/ports)\n\
+                          thzpkg build <name>                 Build .thzpkg from .thzbuild source\n\
                           thzpkg search <query>               Search available packages\n\
-                          thzpkg install <name|file>          Install package + dependencies\n\
+                          thzpkg install <name|file> [--bin]  Build from source first, binary fallback\n\
                           thzpkg convert <in> <out.thzpkg>    Convert .deb/.rpm/.tar to .thzpkg\n\
                           thzpkg remove <name> [--force]      Remove installed package\n\
                           thzpkg list                         List installed packages\n\

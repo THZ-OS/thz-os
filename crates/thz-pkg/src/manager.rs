@@ -8,6 +8,7 @@ use thz_kernel::{NodeKind, Vfs};
 
 use crate::foreign::{decode_any, is_pkg_filename};
 use crate::format::{PkgError, PkgFile, PkgManifest, ThzPkg};
+use crate::ports::{self, BuildOrigin};
 
 pub const PKG_DB_DIR: &str = "/var/db/thzpkg";
 pub const PKG_CACHE_DIR: &str = "/var/cache/thzpkg";
@@ -16,12 +17,13 @@ pub const PKG_CACHE_DIR: &str = "/var/cache/thzpkg";
 pub struct InstalledPkg {
     pub manifest: PkgManifest,
     pub files: Vec<String>,
+    pub origin: BuildOrigin,
 }
 
 pub fn install_bytes(vfs: &mut Vfs, bytes: &[u8], now_ms: u64) -> Result<InstalledPkg, PkgError> {
     let pkg = decode_any(bytes, "")?;
     let mut visiting = Vec::new();
-    install_decoded(vfs, pkg, now_ms, &mut visiting)
+    install_decoded(vfs, pkg, BuildOrigin::BinaryDirect, now_ms, &mut visiting)
 }
 
 pub fn convert_to_thzpkg(bytes: &[u8], filename_hint: &str) -> Result<Vec<u8>, PkgError> {
@@ -29,35 +31,62 @@ pub fn convert_to_thzpkg(bytes: &[u8], filename_hint: &str) -> Result<Vec<u8>, P
     Ok(pkg.encode())
 }
 
+/// Install a package by name or archive path.
+/// Prioritizes building from `/usr/ports/<name>/<name>.thzbuild` + source bundle,
+/// falling back to a prebuilt archive in `/var/cache/thzpkg/` when source is unavailable.
 pub fn install_from_repo(
     vfs: &mut Vfs,
     name_or_path: &str,
     now_ms: u64,
 ) -> Result<Vec<InstalledPkg>, PkgError> {
+    install_from_repo_with_mode(vfs, name_or_path, true, now_ms)
+}
+
+/// Install a package with explicit control over source-first priority (`prefer_source`).
+pub fn install_from_repo_with_mode(
+    vfs: &mut Vfs,
+    name_or_path: &str,
+    prefer_source: bool,
+    now_ms: u64,
+) -> Result<Vec<InstalledPkg>, PkgError> {
     let mut installed_now = Vec::new();
     let mut visiting = Vec::new();
-    install_recursive(vfs, name_or_path, now_ms, &mut visiting, &mut installed_now)?;
+    install_recursive(
+        vfs,
+        name_or_path,
+        prefer_source,
+        now_ms,
+        &mut visiting,
+        &mut installed_now,
+    )?;
     Ok(installed_now)
 }
 
 fn install_recursive(
     vfs: &mut Vfs,
     name_or_path: &str,
+    prefer_source: bool,
     now_ms: u64,
     visiting: &mut Vec<String>,
     installed_now: &mut Vec<InstalledPkg>,
 ) -> Result<(), PkgError> {
-    let (bytes, hint) = if is_pkg_filename(name_or_path) && vfs.stat(name_or_path).is_ok() {
-        (
-            vfs.read_file(name_or_path)
-                .map_err(|e| PkgError::VfsError(format!("{}", e)))?,
-            name_or_path.to_string(),
-        )
+    let (pkg, origin) = if is_pkg_filename(name_or_path) && vfs.stat(name_or_path).is_ok() {
+        let bytes = vfs
+            .read_file(name_or_path)
+            .map_err(|e| PkgError::VfsError(format!("{}", e)))?;
+        (decode_any(&bytes, name_or_path)?, BuildOrigin::BinaryDirect)
+    } else if prefer_source {
+        if let Ok((built_pkg, _archive_path)) = ports::build_from_port(vfs, name_or_path, now_ms) {
+            (built_pkg, BuildOrigin::SourceBuild)
+        } else {
+            let (bytes, hint) = find_repo_archive(vfs, name_or_path)?;
+            (decode_any(&bytes, &hint)?, BuildOrigin::BinaryFallback)
+        }
     } else {
-        find_repo_archive(vfs, name_or_path)?
+        let (bytes, hint) = find_repo_archive(vfs, name_or_path)?;
+        (decode_any(&bytes, &hint)?, BuildOrigin::BinaryDirect)
     };
 
-    let pkg = decode_any(&bytes, &hint)?;
     let pkg_name = pkg.manifest.name.clone();
     if is_installed(vfs, &pkg_name) {
         return Err(PkgError::AlreadyInstalled(pkg_name));
@@ -69,12 +98,12 @@ fn install_recursive(
 
     for dep in &pkg.manifest.depends {
         if !is_installed(vfs, dep) {
-            install_recursive(vfs, dep, now_ms, visiting, installed_now)?;
+            install_recursive(vfs, dep, prefer_source, now_ms, visiting, installed_now)?;
         }
     }
 
     visiting.pop();
-    let rec = write_pkg_to_vfs(vfs, pkg, now_ms)?;
+    let rec = write_pkg_to_vfs(vfs, pkg, origin, now_ms)?;
     installed_now.push(rec);
     Ok(())
 }
@@ -82,6 +111,7 @@ fn install_recursive(
 fn install_decoded(
     vfs: &mut Vfs,
     pkg: ThzPkg,
+    origin: BuildOrigin,
     now_ms: u64,
     visiting: &mut Vec<String>,
 ) -> Result<InstalledPkg, PkgError> {
@@ -97,7 +127,7 @@ fn install_decoded(
     for dep in &pkg.manifest.depends {
         if !is_installed(vfs, dep) {
             let mut dummy = Vec::new();
-            install_recursive(vfs, dep, now_ms, visiting, &mut dummy).map_err(|e| match e {
+            install_recursive(vfs, dep, true, now_ms, visiting, &mut dummy).map_err(|e| match e {
                 PkgError::NotFound(_) => PkgError::DependencyMissing(dep.clone()),
                 other => other,
             })?;
@@ -105,10 +135,15 @@ fn install_decoded(
     }
 
     visiting.pop();
-    write_pkg_to_vfs(vfs, pkg, now_ms)
+    write_pkg_to_vfs(vfs, pkg, origin, now_ms)
 }
 
-fn write_pkg_to_vfs(vfs: &mut Vfs, pkg: ThzPkg, now_ms: u64) -> Result<InstalledPkg, PkgError> {
+fn write_pkg_to_vfs(
+    vfs: &mut Vfs,
+    pkg: ThzPkg,
+    origin: BuildOrigin,
+    now_ms: u64,
+) -> Result<InstalledPkg, PkgError> {
     let mut owned_paths = Vec::with_capacity(pkg.files.len());
     for f in &pkg.files {
         let abs = Vfs::normalize_path("/", &f.path);
@@ -125,6 +160,7 @@ fn write_pkg_to_vfs(vfs: &mut Vfs, pkg: ThzPkg, now_ms: u64) -> Result<Installed
     let rec = InstalledPkg {
         manifest: pkg.manifest,
         files: owned_paths,
+        origin,
     };
     let meta = serialize_meta(&rec);
     let meta_path = format!("{}/{}.meta", PKG_DB_DIR, rec.manifest.name);
@@ -298,6 +334,7 @@ fn serialize_meta(pkg: &InstalledPkg) -> String {
     s.push_str(&format!("maintainer={}\n", pkg.manifest.maintainer));
     s.push_str(&format!("license={}\n", pkg.manifest.license));
     s.push_str(&format!("depends={}\n", pkg.manifest.depends.join(",")));
+    s.push_str(&format!("origin={}\n", pkg.origin.as_str()));
     for f in &pkg.files {
         s.push_str(&format!("file={}\n", f));
     }
@@ -313,6 +350,7 @@ fn parse_meta(txt: &str) -> Option<InstalledPkg> {
     let mut license = String::new();
     let mut depends = Vec::new();
     let mut files = Vec::new();
+    let mut origin = BuildOrigin::BinaryDirect;
 
     for line in txt.lines() {
         if let Some((k, v)) = line.split_once('=') {
@@ -331,6 +369,7 @@ fn parse_meta(txt: &str) -> Option<InstalledPkg> {
                         .map(|s| s.to_string())
                         .collect();
                 }
+                "origin" => origin = BuildOrigin::from_str(v),
                 "file" => files.push(v.to_string()),
                 _ => {}
             }
@@ -350,5 +389,6 @@ fn parse_meta(txt: &str) -> Option<InstalledPkg> {
             depends,
         },
         files,
+        origin,
     })
 }
