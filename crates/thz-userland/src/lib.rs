@@ -86,5 +86,17 @@ mod tests {
         assert_eq!(tri.exit_code, 0);
         assert!(tri.output.contains("Digital Forensics"));
         assert!(sh.execute_line("forensic-triage", &mut k).exit_code == 0);
+
+        // Verify MATE and Fluxbox packages were bootstrapped with real files & configs
+        assert!(k.vfs.stat("/usr/local/bin/mate-session").is_ok());
+        assert!(k.vfs.stat("/etc/xdg/mate/panel.conf").is_ok());
+        assert!(k.vfs.stat("/usr/local/bin/fluxbox").is_ok());
+        assert!(k.vfs.stat("/home/root/.fluxbox/init").is_ok());
+
+        k.active_vt = 0;
+        let fb_run = sh.execute_line("startfluxbox", &mut k);
+        assert_eq!(fb_run.exit_code, 0);
+        assert_eq!(fb_run.action, Some(ShellAction::StartWayland));
+        assert_eq!(k.vfs.read_file("/etc/thz-wm.conf").unwrap(), b"fluxbox\n");
     }
 }

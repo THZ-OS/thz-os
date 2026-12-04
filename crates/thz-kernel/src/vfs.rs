@@ -515,6 +515,8 @@ impl Vfs {
         let mut entries: Vec<(String, u16, Vec<u8>)> = Vec::new();
         self.collect_files("/home", &mut entries);
         self.collect_files("/etc", &mut entries);
+        self.collect_files("/var/db/thzpkg", &mut entries);
+        self.collect_files("/usr/local", &mut entries);
 
         let mut out = Vec::new();
         out.extend_from_slice(b"THZS");

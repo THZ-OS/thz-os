@@ -161,6 +161,97 @@ pub fn seed_builtin_repo(vfs: &mut Vfs, now_ms: u64) -> usize {
                 data: b"#!/bin/sh\necho \"=== THZ-BSD Developer Check ===\"\nuname -a\nthzpkg list\nthz-wm status\nkbdmap status\n".to_vec(),
             }],
         },
+        ThzPkg {
+            manifest: PkgManifest {
+                name: "mate-desktop".into(),
+                version: "1.0.0".into(),
+                arch: "noarch".into(),
+                description: "GhostBSD-style MATE Desktop Environment session & apps".into(),
+                maintainer: "THZ-BSD Desktop Team".into(),
+                license: "BSD-2-Clause".into(),
+                depends: vec![],
+            },
+            files: vec![
+                PkgFile {
+                    path: "/usr/local/bin/mate-session".into(),
+                    mode: 0o755,
+                    data: b"#!/bin/sh\nthz-wm mate\nstartx\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/usr/local/bin/mate-terminal".into(),
+                    mode: 0o755,
+                    data: b"#!/bin/sh\necho \"MATE Terminal (thz-term) active in Wayland session\"\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/usr/local/bin/caja".into(),
+                    mode: 0o755,
+                    data: b"#!/bin/sh\necho \"Caja File Manager (thz-files) available via +Files or Desktop icon\"\nls -la\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/usr/local/bin/pluma".into(),
+                    mode: 0o755,
+                    data: b"#!/bin/sh\necho \"Pluma Text Editor (thz-edit) available via +Edit or Desktop icon\"\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/usr/local/bin/mate-system-monitor".into(),
+                    mode: 0o755,
+                    data: b"#!/bin/sh\ntop\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/usr/local/share/xsessions/mate.desktop".into(),
+                    mode: 0o644,
+                    data: b"[Desktop Entry]\nName=MATE (THZ-BSD)\nComment=GhostBSD-style MATE Session\nExec=/usr/local/bin/mate-session\nType=Application\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/etc/xdg/mate/panel.conf".into(),
+                    mode: 0o644,
+                    data: b"top_panel=true\nbottom_taskbar=true\nshow_desktop_button=true\nworkspaces=4\n".to_vec(),
+                },
+            ],
+        },
+        ThzPkg {
+            manifest: PkgManifest {
+                name: "fluxbox".into(),
+                version: "1.3.7".into(),
+                arch: "noarch".into(),
+                description: "Ultra-lightweight Fluxbox Window Manager & session configs".into(),
+                maintainer: "THZ-BSD Desktop Team".into(),
+                license: "MIT".into(),
+                depends: vec![],
+            },
+            files: vec![
+                PkgFile {
+                    path: "/usr/local/bin/fluxbox".into(),
+                    mode: 0o755,
+                    data: b"#!/bin/sh\nthz-wm fluxbox\nstartx\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/usr/local/bin/startfluxbox".into(),
+                    mode: 0o755,
+                    data: b"#!/bin/sh\nthz-wm fluxbox\nstartx\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/usr/local/share/xsessions/fluxbox.desktop".into(),
+                    mode: 0o644,
+                    data: b"[Desktop Entry]\nName=Fluxbox (THZ-BSD)\nComment=Lightweight Fluxbox Session\nExec=/usr/local/bin/startfluxbox\nType=Application\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/home/root/.fluxbox/init".into(),
+                    mode: 0o644,
+                    data: b"session.screen0.toolbar.placement: BottomCenter\nsession.screen0.workspaces: 4\nsession.styleFile: /usr/local/share/fluxbox/styles/THZ-Dark\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/home/root/.fluxbox/menu".into(),
+                    mode: 0o644,
+                    data: b"[begin] (THZ-BSD Fluxbox)\n  [exec] (Terminal) {thz-term}\n  [exec] (Files) {thz-files}\n  [exec] (Editor) {thz-edit}\n  [exec] (SysMon) {thz-sysmon}\n  [restart] (Restart)\n  [exit] (Exit)\n[end]\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/home/root/.fluxbox/keys".into(),
+                    mode: 0o644,
+                    data: b"Mod1 F1 :Workspace 1\nMod1 F2 :Workspace 2\nMod1 F3 :Workspace 3\nMod1 F4 :Workspace 4\n".to_vec(),
+                },
+            ],
+        },
     ];
 
     let mut count = 0usize;

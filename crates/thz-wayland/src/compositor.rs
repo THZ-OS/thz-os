@@ -86,7 +86,20 @@ pub struct WaylandCompositor {
 
 impl WaylandCompositor {
     pub fn new(kernel: &mut Kernel) -> Self {
-        let _ = kernel.vfs.write_file("/etc/thz-wm.conf", b"mate\n", 0o644, kernel.epoch_secs() * 1000);
+        let initial_wm = kernel
+            .vfs
+            .read_file("/etc/thz-wm.conf")
+            .ok()
+            .and_then(|b| core::str::from_utf8(&b).ok().and_then(WmProfile::from_str))
+            .unwrap_or(WmProfile::Mate);
+        if kernel.vfs.stat("/etc/thz-wm.conf").is_err() {
+            let _ = kernel.vfs.write_file(
+                "/etc/thz-wm.conf",
+                format!("{}\n", initial_wm.name().to_ascii_lowercase()).as_bytes(),
+                0o644,
+                kernel.epoch_secs() * 1000,
+            );
+        }
         let mut comp = Self {
             display: WlDisplay { id: 1 },
             registry: WlRegistry::default(),
@@ -102,7 +115,7 @@ impl WaylandCompositor {
             next_obj_id: 10,
             drag_mode: DragMode::None,
             prev_buttons: 0,
-            wm_profile: WmProfile::Mate,
+            wm_profile: initial_wm,
             pending_action: None,
         };
         // Launch default desktop apps: Terminal + System Monitor (leaving left desktop icons visible)

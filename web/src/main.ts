@@ -276,6 +276,26 @@ async function boot() {
     canvas.focus();
   });
 
+  const autoSaveVfs = async () => {
+    try {
+      wasm.vm_get_telemetry(telemetryPtr);
+      const tel = new Uint32Array(wasm.memory.buffer, telemetryPtr, 8);
+      if (tel[0] !== 2) return; // Save only when kernel is Running
+      const len = wasm.vm_snapshot_export();
+      if (len > 0) {
+        const ptr = wasm.vm_snapshot_ptr();
+        const copy = new Uint8Array(wasm.memory.buffer, ptr, len).slice();
+        await saveVfsSnapshot(copy);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  };
+  window.setInterval(autoSaveVfs, 10_000);
+  window.addEventListener("beforeunload", () => {
+    void autoSaveVfs();
+  });
+
   document.getElementById("btn-clear-vfs")!.addEventListener("click", async () => {
     await clearVfsSnapshot();
     telemetryEl.textContent = "Saved VFS snapshot cleared";
