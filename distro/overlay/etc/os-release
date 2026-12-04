@@ -1,0 +1,7 @@
+NAME="THZ-BSD"
+VERSION="1.0-RELEASE (FreeBSD 14.2-RELEASE)"
+ID=thz-bsd
+ID_LIKE=freebsd
+VERSION_ID="14.2"
+PRETTY_NAME="THZ-BSD 1.0-RELEASE (FreeBSD 14.2 + Linuxulator)"
+HOME_URL="https://github.com/lucasmrthomaz/thz-tinyos"

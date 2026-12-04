@@ -1,0 +1,30 @@
+#!/bin/sh
+# Bootstrap Debian bookworm (amd64 glibc) into /compat/debian for FreeBSD Linuxulator.
+set -eu
+
+COMPAT_ROOT="/compat/debian"
+kldstat -q -m linux64 || kldload linux64 || true
+
+mkdir -p "$COMPAT_ROOT"
+if [ ! -d "$COMPAT_ROOT/bin" ]; then
+    echo "[THZ-BSD] Bootstrapping Debian bookworm (amd64) into $COMPAT_ROOT..."
+    debootstrap --arch=amd64 --variant=minbase bookworm "$COMPAT_ROOT" http://deb.debian.org/debian
+fi
+
+mkdir -p "$COMPAT_ROOT/dev" "$COMPAT_ROOT/proc" "$COMPAT_ROOT/sys" "$COMPAT_ROOT/tmp" "$COMPAT_ROOT/home"
+
+append_fstab() {
+    line="$1"
+    grep -Fq "$line" /etc/fstab || echo "$line" >> /etc/fstab
+}
+
+append_fstab "devfs   $COMPAT_ROOT/dev       devfs      rw,late                    0 0"
+append_fstab "tmpfs   $COMPAT_ROOT/dev/shm   tmpfs      rw,late,size=1g,mode=1777  0 0"
+append_fstab "fdescfs $COMPAT_ROOT/dev/fd    fdescfs    rw,late,linrdlnk           0 0"
+append_fstab "linprocfs $COMPAT_ROOT/proc    linprocfs  rw,late                    0 0"
+append_fstab "linsysfs $COMPAT_ROOT/sys      linsysfs   rw,late                    0 0"
+append_fstab "/tmp    $COMPAT_ROOT/tmp       nullfs     rw,late                    0 0"
+append_fstab "/home   $COMPAT_ROOT/home      nullfs     rw,late                    0 0"
+
+mount -a -l || true
+echo "[THZ-BSD] Linuxulator Debian userland ready. Use: thz-linux <cmd>"

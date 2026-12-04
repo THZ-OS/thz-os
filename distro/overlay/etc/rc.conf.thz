@@ -1,0 +1,8 @@
+hostname="thz-bsd"
+keymap="br.iso.acc"
+dbus_enable="YES"
+seatd_enable="YES"
+lightdm_enable="YES"
+linux_enable="YES"
+ifconfig_DEFAULT="DHCP"
+sshd_enable="YES"

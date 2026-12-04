@@ -1,0 +1,22 @@
+#!/bin/sh
+# Run Linux (Debian glibc) binaries via FreeBSD Linuxulator sharing GUI sockets & /home.
+set -eu
+
+COMPAT_ROOT="/compat/debian"
+if [ ! -d "$COMPAT_ROOT/bin" ]; then
+    echo "thz-linux: $COMPAT_ROOT not bootstrapped yet. Run: sudo /usr/local/sbin/thz-bootstrap-linux" >&2
+    exit 1
+fi
+
+if [ "$#" -eq 0 ]; then
+    set -- /bin/bash -l
+fi
+
+exec chroot "$COMPAT_ROOT" /usr/bin/env \
+    PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+    HOME="${HOME:-/root}" \
+    TERM="${TERM:-xterm-256color}" \
+    DISPLAY="${DISPLAY:-:0}" \
+    WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" \
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}" \
+    "$@"

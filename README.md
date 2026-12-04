@@ -50,7 +50,20 @@ A BSD-inspired operating system written in pure Rust (`no_std` + `alloc`), runni
 
 - **Physical PC:** Flash `dist/thz-bsd-1.0-amd64-usb.img` to a USB drive (e.g. Rufus / `dd`) and boot in UEFI mode (Secure Boot off).
 
-### 3. Browser (WebAssembly VMM)
+### 3. THZ-BSD Native Distro (FreeBSD 14.2 + Linuxulator + Wayland/MATE/LibreOffice)
+
+Full POSIX/BSD distribution (`distro/`) capable of running **LibreOffice**, **MATE**, **Fluxbox**, **Labwc (Wayland + XWayland)**, **GTK3/GTK4**, and **Debian `glibc` binaries** via FreeBSD's native **Linuxulator** (`/compat/debian`, invoked with `thz-linux <cmd>`):
+
+```powershell
+# Download FreeBSD 14.2-RELEASE base, provision packages + Linuxulator, and emit QCOW2 + VDI
+.\distro\build-native.ps1
+
+# Run in QEMU or VirtualBox
+.\distro\run-native-qemu.ps1
+.\distro\run-native-vbox.ps1
+```
+
+### 4. Browser / Edge Variant (WebAssembly VMM)
 
 ```powershell
 .\scripts\build-wasm.ps1
