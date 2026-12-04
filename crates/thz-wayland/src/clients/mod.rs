@@ -2,7 +2,6 @@
 
 pub mod editor;
 pub mod files;
-pub mod shm_demo;
 pub mod sysmon;
 pub mod terminal;
 
@@ -29,7 +28,6 @@ pub enum WaylandClient {
     Files(files::FilesClient),
     Editor(editor::EditorClient),
     Sysmon(sysmon::SysmonClient),
-    ShmDemo(shm_demo::ShmDemoClient),
 }
 
 impl WaylandClient {
@@ -39,7 +37,6 @@ impl WaylandClient {
             WaylandClient::Files(_) => "thz-files",
             WaylandClient::Editor(_) => "thz-edit",
             WaylandClient::Sysmon(_) => "thz-sysmon",
-            WaylandClient::ShmDemo(_) => "thz-shm-demo",
         }
     }
 
@@ -52,7 +49,6 @@ impl WaylandClient {
                 format!("thz-edit — {}{}", c.file_path, star)
             }
             WaylandClient::Sysmon(_) => "thz-sysmon — System Monitor".into(),
-            WaylandClient::ShmDemo(_) => "thz-shm-demo — wl_shm Plasma".into(),
         }
     }
 
@@ -61,7 +57,7 @@ impl WaylandClient {
             WaylandClient::Terminal(c) => c.handle_key(ev, kernel),
             WaylandClient::Files(c) => c.handle_key(ev, kernel),
             WaylandClient::Editor(c) => c.handle_key(ev, kernel),
-            WaylandClient::Sysmon(_) | WaylandClient::ShmDemo(_) => ClientAction::None,
+            WaylandClient::Sysmon(_) => ClientAction::None,
         }
     }
 
@@ -73,7 +69,7 @@ impl WaylandClient {
             }
             WaylandClient::Files(c) => c.handle_click(lx, ly, kernel),
             WaylandClient::Editor(c) => c.handle_click(lx, ly, kernel),
-            WaylandClient::Sysmon(_) | WaylandClient::ShmDemo(_) => ClientAction::None,
+            WaylandClient::Sysmon(_) => ClientAction::None,
         }
     }
 
@@ -91,7 +87,6 @@ impl WaylandClient {
             WaylandClient::Files(c) => c.render(pool, kernel),
             WaylandClient::Editor(c) => c.render(pool, focused),
             WaylandClient::Sysmon(c) => c.render(pool, kernel, now_ms),
-            WaylandClient::ShmDemo(c) => c.render(pool, now_ms),
         }
     }
 }

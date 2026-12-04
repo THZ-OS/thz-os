@@ -9,7 +9,6 @@ use thz_kernel::Kernel;
 
 use crate::clients::editor::EditorClient;
 use crate::clients::files::FilesClient;
-use crate::clients::shm_demo::ShmDemoClient;
 use crate::clients::sysmon::SysmonClient;
 use crate::clients::terminal::TerminalClient;
 use crate::clients::{ClientAction, WaylandClient};
@@ -149,11 +148,6 @@ impl WaylandCompositor {
     pub fn spawn_sysmon(&mut self, kernel: &mut Kernel, x: i32, y: i32, w: u32, h: u32) {
         let mon = SysmonClient::new();
         self.add_window(kernel, x, y, w, h, WaylandClient::Sysmon(mon));
-    }
-
-    pub fn spawn_shm_demo(&mut self, kernel: &mut Kernel, x: i32, y: i32, w: u32, h: u32) {
-        let demo = ShmDemoClient::new();
-        self.add_window(kernel, x, y, w, h, WaylandClient::ShmDemo(demo));
     }
 
     fn add_window(
@@ -402,7 +396,7 @@ impl WaylandCompositor {
                 );
                 return;
             }
-            // Quick-launch panel buttons: +Term, +Files, +Edit, +Plasma
+            // Quick-launch panel buttons: +Term, +Files, +Edit
             let qx0 = wm_x0 + 140;
             let off = (self.windows.len() as i32 % 5) * 24;
             if (qx0..qx0 + 60).contains(&self.seat.pointer_x) {
@@ -417,17 +411,13 @@ impl WaylandCompositor {
                 self.spawn_editor(kernel, "/home/root/README.txt", 160 + off, 90 + off, 620, 420);
                 return;
             }
-            if (qx0 + 206..qx0 + 280).contains(&self.seat.pointer_x) {
-                self.spawn_shm_demo(kernel, 200 + off, 110 + off, 420, 320);
-                return;
-            }
             self.launcher_open = false;
             return;
         }
 
         // Launcher dropdown clicks
         if self.launcher_open {
-            if (6..230).contains(&self.seat.pointer_x) && (PANEL_H..PANEL_H + 7 * 28).contains(&self.seat.pointer_y) {
+            if (6..230).contains(&self.seat.pointer_x) && (PANEL_H..PANEL_H + 6 * 28).contains(&self.seat.pointer_y) {
                 let item = (self.seat.pointer_y - PANEL_H) / 28;
                 self.launcher_open = false;
                 let off = (self.windows.len() as i32 % 5) * 28;
@@ -436,9 +426,8 @@ impl WaylandCompositor {
                     1 => self.spawn_files(kernel, 110 + off, 85 + off, 560, 400),
                     2 => self.spawn_editor(kernel, "/home/root/README.txt", 140 + off, 95 + off, 620, 420),
                     3 => self.spawn_sysmon(kernel, 180 + off, 105 + off, 480, 440),
-                    4 => self.spawn_shm_demo(kernel, 220 + off, 120 + off, 420, 320),
-                    5 => self.pending_action = Some(ClientAction::SwitchVt(0)),
-                    6 => self.pending_action = Some(ClientAction::Reboot),
+                    4 => self.pending_action = Some(ClientAction::SwitchVt(0)),
+                    5 => self.pending_action = Some(ClientAction::Reboot),
                     _ => {}
                 }
                 return;
@@ -533,7 +522,6 @@ impl WaylandCompositor {
                 1 => self.spawn_files(kernel, 140 + off, 80 + off, 560, 400),
                 2 => self.spawn_editor(kernel, "/home/root/README.txt", 160 + off, 90 + off, 620, 420),
                 3 => self.spawn_sysmon(kernel, 180 + off, 100 + off, 460, 440),
-                4 => self.spawn_shm_demo(kernel, 200 + off, 110 + off, 420, 320),
                 _ => {}
             }
         }
@@ -581,7 +569,6 @@ impl WaylandCompositor {
                         self.spawn_editor(kernel, &p, 160 + off, 90 + off, 620, 420);
                     }
                     AppLaunch::Sysmon => self.spawn_sysmon(kernel, 180 + off, 100 + off, 460, 440),
-                    AppLaunch::ShmDemo => self.spawn_shm_demo(kernel, 200 + off, 110 + off, 420, 320),
                 }
             }
             other => {
@@ -618,7 +605,6 @@ impl WaylandCompositor {
             ("FILE", "thz-files", Color::rgb(214, 162, 62)),
             ("EDIT", "thz-edit", Color::rgb(78, 168, 112)),
             ("MON", "thz-sysmon", Color::rgb(142, 98, 196)),
-            ("SHM", "thz-shm", Color::rgb(198, 76, 112)),
         ];
         for (idx, (badge, label, col)) in desktop_icons.iter().enumerate() {
             let iy = PANEL_H + 18 + (idx as i32) * 78;
@@ -776,7 +762,6 @@ impl WaylandCompositor {
             (0, 60, "+Term"),
             (66, 68, "+Files"),
             (140, 60, "+Edit"),
-            (206, 74, "+Plasma"),
         ] {
             kernel.fb.fill_rect(qx0 + dx, panel_y + 4, bw, 22, Color::rgb(38, 52, 74));
             kernel.fb.draw_text(qx0 + dx + 6, panel_y + 7, lbl, Color::rgb(220, 235, 250), None);
@@ -842,7 +827,6 @@ impl WaylandCompositor {
                 "File Manager (thz-files)",
                 "Text Editor (thz-edit)",
                 "System Monitor (thz-sysmon)",
-                "wl_shm Plasma (thz-shm-demo)",
                 "Switch to ttyv0 (VT1)",
                 "Reboot System",
             ];

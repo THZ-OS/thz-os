@@ -638,7 +638,7 @@ pub fn run_utility(
                 (
                     0,
                     "THZ-BSD Wayland Desktop is already running on ttyv3 (VT4).\n\
-                     Use the top bar ([THZ-BSD], [+Files], [+Edit], [+Plasma]) or desktop icons to launch apps, or press F1 for text console.\n".into(),
+                     Use the top bar ([THZ-BSD], [+Term], [+Files], [+Edit]) or desktop icons to launch apps, or press F1 for text console.\n".into(),
                     String::new(),
                     None,
                 )
@@ -748,12 +748,6 @@ pub fn run_utility(
             "Launching thz-sysmon...\n".into(),
             String::new(),
             Some(ShellAction::LaunchApp(AppLaunch::Sysmon)),
-        ),
-        "thz-shm-demo" => (
-            0,
-            "Launching thz-shm-demo...\n".into(),
-            String::new(),
-            Some(ShellAction::LaunchApp(AppLaunch::ShmDemo)),
         ),
         "winecfg" => {
             let cfg = kernel

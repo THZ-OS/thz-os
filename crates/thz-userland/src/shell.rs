@@ -16,7 +16,6 @@ pub enum AppLaunch {
     Files(Option<String>),
     Editor(Option<String>),
     Sysmon,
-    ShmDemo,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
