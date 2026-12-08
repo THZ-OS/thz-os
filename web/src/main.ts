@@ -151,7 +151,11 @@ async function boot() {
     return;
   }
   const bytes = await resp.arrayBuffer();
-  const { instance } = await WebAssembly.instantiate(bytes, {});
+  const { instance } = await WebAssembly.instantiate(bytes, {
+    env: {
+      host_now_ms: () => performance.now(),
+    },
+  });
   wasm = instance.exports as unknown as ThzWasmExports;
 
   serialScratchPtr = wasm.vm_alloc(2048);
@@ -274,6 +278,26 @@ async function boot() {
       telemetryEl.textContent = `VFS snapshot saved (${copy.length} bytes)`;
     }
     canvas.focus();
+  });
+
+  const autoSaveVfs = async () => {
+    try {
+      wasm.vm_get_telemetry(telemetryPtr);
+      const tel = new Uint32Array(wasm.memory.buffer, telemetryPtr, 8);
+      if (tel[0] !== 2) return; // Save only when kernel is Running
+      const len = wasm.vm_snapshot_export();
+      if (len > 0) {
+        const ptr = wasm.vm_snapshot_ptr();
+        const copy = new Uint8Array(wasm.memory.buffer, ptr, len).slice();
+        await saveVfsSnapshot(copy);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  };
+  window.setInterval(autoSaveVfs, 10_000);
+  window.addEventListener("beforeunload", () => {
+    void autoSaveVfs();
   });
 
   document.getElementById("btn-clear-vfs")!.addEventListener("click", async () => {

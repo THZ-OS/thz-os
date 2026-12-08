@@ -19,6 +19,38 @@ pub fn run_init(kernel: &mut Kernel) {
     thz_win32::init_wine_prefix(&mut kernel.vfs, ts);
     kernel.log_dmesg("wine0: initialized Win32 prefix at /home/root/.wine");
 
+    // Idempotent first-boot bootstrap: install THZ-Desktop, dev & forensics if missing
+    let bootstrap_pkgs = [
+        "thz-desktop",
+        "bsd-fetch",
+        "forensic-kit",
+        "sec-audit",
+        "dev-toolkit",
+    ];
+    let mut newly_installed = 0usize;
+    for pkg_name in bootstrap_pkgs {
+        if !thz_pkg::is_installed(&kernel.vfs, pkg_name) {
+            if thz_pkg::install_from_repo(&mut kernel.vfs, pkg_name, ts).is_ok() {
+                newly_installed += 1;
+                kernel.log_dmesg(&format!("bootstrap: installed {}", pkg_name));
+            }
+        }
+    }
+    if kernel.vfs.stat("/etc/thz-wm.conf").is_err() {
+        let _ = kernel.vfs.write_file("/etc/thz-wm.conf", b"desktop\n", 0o644, ts);
+    }
+    let _ = kernel
+        .vfs
+        .write_file("/var/db/thzpkg/.bootstrapped", b"ok\n", 0o644, ts);
+    if newly_installed > 0 {
+        kernel.log_dmesg(&format!(
+            "bootstrap: first-boot provisioning complete ({} packages installed)",
+            newly_installed
+        ));
+    } else {
+        kernel.log_dmesg("bootstrap: persistent state verified (all desktop/sec packages present)");
+    }
+
     if single_user {
         kernel.vts[0].write_str("\x1b[1;33mTHZ-BSD Single-User Mode\x1b[0m\n");
         kernel.vts[0].write_str("Enter full pathname of shell or RETURN for /bin/sh:\n");

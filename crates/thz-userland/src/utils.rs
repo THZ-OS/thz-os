@@ -7,7 +7,7 @@ use thz_abi::Syscall;
 use thz_kernel::{Kernel, NodeKind, Signal, Vfs};
 
 use crate::manpages::get_manpage;
-use crate::shell::{ShellAction, ShellSession};
+use crate::shell::{AppLaunch, ShellAction, ShellSession};
 
 pub fn run_utility(
     cmd: &str,
@@ -638,7 +638,7 @@ pub fn run_utility(
                 (
                     0,
                     "THZ-BSD Wayland Desktop is already running on ttyv3 (VT4).\n\
-                     Use the top bar ([THZ-BSD], [+Files], [+Edit], [+Plasma]) or desktop icons to launch apps, or press F1 for text console.\n".into(),
+                     Use the top bar ([THZ-BSD], [+Term], [+Files], [+Edit], [+Bench]) or desktop icons to launch apps, or press F1 for text console.\n".into(),
                     String::new(),
                     None,
                 )
@@ -654,7 +654,132 @@ pub fn run_utility(
         "reboot" => (0, "Rebooting THZ-BSD...\n".into(), String::new(), Some(ShellAction::Reboot)),
         "halt" | "poweroff" => (0, "Halting system.\n".into(), String::new(), Some(ShellAction::Halt)),
         "thzpkg" | "pkg" => run_thzpkg(args, kernel, session),
+        "sha256sum" => {
+            let Some(file) = args.first() else {
+                return (1, String::new(), "usage: sha256sum <file>\n".into(), None);
+            };
+            let abs = Vfs::normalize_path(&session.cwd, file);
+            match kernel.vfs.read_file(&abs) {
+                Ok(b) => (0, format!("{}  {}\n", thz_forensics::sha256_hex(&b), file), String::new(), None),
+                Err(e) => (1, String::new(), format!("sha256sum: {}: {}\n", file, e), None),
+            }
+        }
+        "hexdump" | "xxd" => {
+            let Some(file) = args.first() else {
+                return (1, String::new(), format!("usage: {} <file>\n", cmd), None);
+            };
+            let abs = Vfs::normalize_path(&session.cwd, file);
+            match kernel.vfs.read_file(&abs) {
+                Ok(b) => (0, thz_forensics::hexdump(&b, 1024), String::new(), None),
+                Err(e) => (1, String::new(), format!("{}: {}: {}\n", cmd, file, e), None),
+            }
+        }
+        "strings" => {
+            let Some(file) = args.first() else {
+                return (1, String::new(), "usage: strings <file>\n".into(), None);
+            };
+            let abs = Vfs::normalize_path(&session.cwd, file);
+            match kernel.vfs.read_file(&abs) {
+                Ok(b) => {
+                    let list = thz_forensics::extract_strings(&b, 4);
+                    let mut out = list.join("\n");
+                    if !out.is_empty() {
+                        out.push('\n');
+                    }
+                    (0, out, String::new(), None)
+                }
+                Err(e) => (1, String::new(), format!("strings: {}: {}\n", file, e), None),
+            }
+        }
+        "base64" => {
+            let decode = args.first().map(|s| s.as_str()) == Some("-d");
+            let arg = if decode { args.get(1) } else { args.first() };
+            let input_bytes = if let Some(a) = arg {
+                let abs = Vfs::normalize_path(&session.cwd, a);
+                kernel.vfs.read_file(&abs).unwrap_or_else(|_| a.as_bytes().to_vec())
+            } else {
+                stdin.as_bytes().to_vec()
+            };
+            if decode {
+                let s = String::from_utf8_lossy(&input_bytes);
+                match thz_forensics::base64_decode(&s) {
+                    Ok(dec) => (0, String::from_utf8_lossy(&dec).to_string(), String::new(), None),
+                    Err(e) => (1, String::new(), format!("base64: {}\n", e), None),
+                }
+            } else {
+                (0, format!("{}\n", thz_forensics::base64_encode(&input_bytes)), String::new(), None)
+            }
+        }
+        "forensics" | "triage" => (0, thz_forensics::forensic_triage(kernel), String::new(), None),
+        "ifconfig" => (
+            0,
+            "lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384\n\
+             \tinet 127.0.0.1 netmask 0xff000000\n\
+             \tstatus: virtualized (no external NIC attached in sandbox/UEFI)\n".into(),
+            String::new(),
+            None,
+        ),
+        "netstat" => (
+            0,
+            "Active local sockets (THZ-BSD):\n\
+             Proto  Local Address         State\n\
+             unix   /var/run/wayland-0    LISTENING\n\
+             lo0    127.0.0.1:0           LOOPBACK\n".into(),
+            String::new(),
+            None,
+        ),
         "wine" => run_wine(args, kernel, session),
+        "thz-files" => {
+            let dir = args.first().map(|p| Vfs::normalize_path(&session.cwd, p));
+            (0, "Launching thz-files...\n".into(), String::new(), Some(ShellAction::LaunchApp(AppLaunch::Files(dir))))
+        }
+        "thz-edit" => {
+            let file = args.first().map(|p| Vfs::normalize_path(&session.cwd, p));
+            (0, "Launching thz-edit...\n".into(), String::new(), Some(ShellAction::LaunchApp(AppLaunch::Editor(file))))
+        }
+        "thz-term" => (
+            0,
+            "Launching thz-term...\n".into(),
+            String::new(),
+            Some(ShellAction::LaunchApp(AppLaunch::Terminal)),
+        ),
+        "thz-sysmon" => (
+            0,
+            "Launching thz-sysmon...\n".into(),
+            String::new(),
+            Some(ShellAction::LaunchApp(AppLaunch::Sysmon)),
+        ),
+        "thz-bench" => {
+            let sub = args.first().map(|s| s.as_str()).unwrap_or("all");
+            match sub {
+                "gui" => (
+                    0,
+                    "Launching thz-bench...\n".into(),
+                    String::new(),
+                    Some(ShellAction::LaunchApp(AppLaunch::Bench)),
+                ),
+                "cpu" => {
+                    let res = crate::bench::run_cpu_bench(kernel);
+                    (0, crate::bench::format_cli_report(&[res]), String::new(), None)
+                }
+                "ram" => {
+                    let res = crate::bench::run_ram_bench(kernel);
+                    (0, crate::bench::format_cli_report(&[res]), String::new(), None)
+                }
+                "crypto" => {
+                    let res = crate::bench::run_crypto_bench(kernel);
+                    (0, crate::bench::format_cli_report(&[res]), String::new(), None)
+                }
+                "io" => {
+                    let res = crate::bench::run_io_bench(kernel);
+                    (0, crate::bench::format_cli_report(&[res]), String::new(), None)
+                }
+                _ => {
+                    let res = crate::bench::run_all(kernel);
+                    (0, crate::bench::format_cli_report(&res), String::new(), None)
+                }
+            }
+        }
         "winecfg" => {
             let cfg = kernel
                 .vfs
@@ -666,22 +791,22 @@ pub fn run_utility(
         "thz-wm" => {
             let arg = args.first().map(|s| s.as_str()).unwrap_or("status");
             match arg {
-                "openbox" | "i3" | "fluxbox" => {
+                "desktop" | "floating" | "tiling" | "compact" | "mate" | "openbox" | "i3" | "fluxbox" => {
                     let _ = kernel.vfs.write_file(
                         "/etc/thz-wm.conf",
                         format!("{}\n", arg).as_bytes(),
                         0o644,
                         ts,
                     );
-                    (0, format!("Switched Wayland WM profile to '{}'\n", arg), String::new(), None)
+                    (0, format!("Switched Wayland WM layout to '{}'\n", arg), String::new(), None)
                 }
                 _ => {
                     let cur = kernel
                         .vfs
                         .read_file("/etc/thz-wm.conf")
                         .map(|b| String::from_utf8_lossy(&b).trim().to_string())
-                        .unwrap_or_else(|_| "openbox".into());
-                    (0, format!("Active WM: {} (available: openbox, i3, fluxbox)\n", cur), String::new(), None)
+                        .unwrap_or_else(|_| "desktop".into());
+                    (0, format!("Active WM: {} (available: desktop, floating, tiling, compact)\n", cur), String::new(), None)
                 }
             }
         }
@@ -711,10 +836,11 @@ pub fn run_utility(
             let out = "THZ-BSD /bin/sh built-in & userland utilities:\n\
                        Files:    ls cd pwd cat echo mkdir rmdir rm cp mv touch stat chmod ln find tree grep head tail wc sort uniq df mount\n\
                        System:   uname sysctl dmesg ps top vmstat free kill uptime date id whoami hostname env export unset clear history\n\
+                       System:   uname sysctl dmesg ps top vmstat free kill uptime date id whoami hostname env export unset clear history\n\
+                       Sec/Dev:  sha256sum hexdump strings base64 forensics ifconfig netstat wine winecfg\n\
                        Packages: thzpkg [avail|search|install|convert|remove|list|info|verify|pack]\n\
-                       Win32:    wine [--info] <file.exe> | winecfg\n\
-                       Desktop:  thz-wm [openbox|i3|fluxbox|status] | kbdmap [br-abnt2|us] | startwayland | reboot | halt\n\
-                       Docs:     man [thz-bsd|sh|sysctl|wayland|hier|vt|loader|thzpkg|wine]\n";
+                       Desktop:  thz-wm [mate|openbox|i3|fluxbox|status] | kbdmap [br-abnt2|us] | startx | reboot | halt\n\
+                       Docs:     man [thz-bsd|sh|sysctl|wayland|hier|vt|loader|thzpkg|wine|forensics]\n";
             (0, out.into(), String::new(), None)
         }
         _ => (127, String::new(), format!("{}: command not found\n", cmd), None),
@@ -789,10 +915,11 @@ fn run_thzpkg(
             match thz_pkg::info(&kernel.vfs, name) {
                 Ok(p) => {
                     let mut out = format!(
-                        "Name       : {}\nVersion    : {}\nArch       : {}\nLicense    : {}\nDepends    : {}\nDesc       : {}\nFiles ({}):\n",
+                        "Name       : {}\nVersion    : {}\nArch       : {}\nOrigin     : {}\nLicense    : {}\nDepends    : {}\nDesc       : {}\nFiles ({}):\n",
                         p.manifest.name,
                         p.manifest.version,
                         p.manifest.arch,
+                        p.origin.as_str(),
                         p.manifest.license,
                         if p.manifest.depends.is_empty() {
                             "none".into()
@@ -811,28 +938,80 @@ fn run_thzpkg(
             }
         }
         "install" | "add" => {
-            let Some(target) = args.get(1) else {
-                return (1, String::new(), "usage: thzpkg install <name|file.thzpkg>\n".into(), None);
+            let mut prefer_source = true;
+            let mut target: Option<&String> = None;
+            for a in &args[1..] {
+                if a == "--bin" || a == "--binary" {
+                    prefer_source = false;
+                } else if target.is_none() {
+                    target = Some(a);
+                }
+            }
+            let Some(target) = target else {
+                return (
+                    1,
+                    String::new(),
+                    "usage: thzpkg install <name|file.thzpkg> [--bin]\n".into(),
+                    None,
+                );
             };
             let resolved = if thz_pkg::is_pkg_filename(target) {
                 Vfs::normalize_path(&session.cwd, target)
             } else {
                 target.clone()
             };
-            match thz_pkg::install_from_repo(&mut kernel.vfs, &resolved, ts) {
+            match thz_pkg::install_from_repo_with_mode(&mut kernel.vfs, &resolved, prefer_source, ts) {
                 Ok(installed) => {
                     let mut out = String::new();
                     for p in installed {
                         out.push_str(&format!(
-                            "Installed {}-{} ({} file(s))\n",
+                            "Installed {}-{} ({} file(s)) [{}]\n",
                             p.manifest.name,
                             p.manifest.version,
-                            p.files.len()
+                            p.files.len(),
+                            p.origin.as_str()
                         ));
                     }
                     (0, out, String::new(), None)
                 }
                 Err(e) => (1, String::new(), format!("thzpkg install: {}\n", e), None),
+            }
+        }
+        "build" => {
+            let Some(name) = args.get(1) else {
+                return (1, String::new(), "usage: thzpkg build <port-name>\n".into(), None);
+            };
+            match thz_pkg::build_from_port(&mut kernel.vfs, name, ts) {
+                Ok((pkg, out_path)) => (
+                    0,
+                    format!(
+                        "Built {}-{} from /usr/ports/{}/{}.thzbuild -> {}\n",
+                        pkg.manifest.name, pkg.manifest.version, name, name, out_path
+                    ),
+                    String::new(),
+                    None,
+                ),
+                Err(e) => (1, String::new(), format!("thzpkg build: {}\n", e), None),
+            }
+        }
+        "ports" => {
+            let ports = thz_pkg::list_ports(&kernel.vfs);
+            if ports.is_empty() {
+                (0, "No .thzbuild ports found in /usr/ports/\n".into(), String::new(), None)
+            } else {
+                let mut out = format!("PORT             VERSION  SRC_AVAILABLE  DESCRIPTION\n");
+                for r in ports {
+                    let has_src = if kernel.vfs.stat(&r.src_file).is_ok() {
+                        "yes"
+                    } else {
+                        "no (fallback)"
+                    };
+                    out.push_str(&format!(
+                        "{:<16} {:<8} {:<14} {}\n",
+                        r.prgnam, r.version, has_src, r.description
+                    ));
+                }
+                (0, out, String::new(), None)
             }
         }
         "remove" | "rm" | "delete" => {
@@ -947,8 +1126,10 @@ fn run_thzpkg(
             let help = "THZ-BSD Package Manager (thzpkg)\n\
                         Commands:\n\
                           thzpkg avail                        List packages (.thzpkg/.deb/.rpm/.tar)\n\
+                          thzpkg ports                        List .thzbuild source ports (/usr/ports)\n\
+                          thzpkg build <name>                 Build .thzpkg from .thzbuild source\n\
                           thzpkg search <query>               Search available packages\n\
-                          thzpkg install <name|file>          Install package + dependencies\n\
+                          thzpkg install <name|file> [--bin]  Build from source first, binary fallback\n\
                           thzpkg convert <in> <out.thzpkg>    Convert .deb/.rpm/.tar to .thzpkg\n\
                           thzpkg remove <name> [--force]      Remove installed package\n\
                           thzpkg list                         List installed packages\n\

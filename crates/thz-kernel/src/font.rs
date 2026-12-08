@@ -11,8 +11,8 @@ pub fn glyph(ch: char) -> [u8; 16] {
         return ASCII_8X16[(code - 0x20) as usize];
     }
     match ch {
-        // Box drawing characters
-        '─' | '━' => [0, 0, 0, 0, 0, 0, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0],
+        // Box drawing & punctuation characters
+        '─' | '━' | '—' | '–' => [0, 0, 0, 0, 0, 0, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0],
         '│' | '┃' => [0x18; 16],
         '┌' | '┏' => [
             0, 0, 0, 0, 0, 0, 0, 0x1F, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18,

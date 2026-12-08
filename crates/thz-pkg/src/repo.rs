@@ -7,9 +7,14 @@ use thz_kernel::Vfs;
 
 use crate::format::{PkgFile, PkgManifest, ThzPkg};
 use crate::manager::PKG_CACHE_DIR;
+use crate::ports::{
+    encode_source_bundle, ThzBuildRecipe, PKG_PORTS_DIR, PKG_SRC_CACHE_DIR,
+};
 
 pub fn seed_builtin_repo(vfs: &mut Vfs, now_ms: u64) -> usize {
     let _ = vfs.mkdir_p(PKG_CACHE_DIR, 0o755, now_ms);
+    let _ = vfs.mkdir_p(PKG_SRC_CACHE_DIR, 0o755, now_ms);
+    let _ = vfs.mkdir_p(PKG_PORTS_DIR, 0o755, now_ms);
 
     let packages = vec![
         ThzPkg {
@@ -106,10 +111,113 @@ pub fn seed_builtin_repo(vfs: &mut Vfs, now_ms: u64) -> usize {
                 },
             ],
         },
+        ThzPkg {
+            manifest: PkgManifest {
+                name: "forensic-kit".into(),
+                version: "1.0.0".into(),
+                arch: "noarch".into(),
+                description: "Digital forensics & Blue-Team triage playbook".into(),
+                maintainer: "THZ-BSD SecTeam".into(),
+                license: "BSD-2-Clause".into(),
+                depends: vec![],
+            },
+            files: vec![
+                PkgFile {
+                    path: "/usr/local/bin/forensic-triage".into(),
+                    mode: 0o755,
+                    data: b"#!/bin/sh\nforensics\necho \"--- PE32 System32 Hash ---\"\nsha256sum /home/root/.wine/drive_c/windows/system32/hello.exe\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/usr/share/doc/forensic-kit/PLAYBOOK.txt".into(),
+                    mode: 0o644,
+                    data: b"THZ-BSD Forensics Playbook:\n1. forensics (live VFS/proc/hash triage)\n2. sha256sum <file>\n3. hexdump <file> | head -n 20\n4. strings <file>\n5. wine --info <file.exe>\n".to_vec(),
+                },
+            ],
+        },
+        ThzPkg {
+            manifest: PkgManifest {
+                name: "sec-audit".into(),
+                version: "1.0.0".into(),
+                arch: "noarch".into(),
+                description: "Blue/Red Team configuration & sysctl security auditor".into(),
+                maintainer: "THZ-BSD SecTeam".into(),
+                license: "BSD-2-Clause".into(),
+                depends: vec![],
+            },
+            files: vec![PkgFile {
+                path: "/usr/local/bin/sec-audit".into(),
+                mode: 0o755,
+                data: b"#!/bin/sh\necho \"=== THZ-BSD Security Audit ===\"\nsysctl net.inet.ip.forwarding kern.hostname hw.arch_tier\ncat /etc/passwd\nifconfig\n".to_vec(),
+            }],
+        },
+        ThzPkg {
+            manifest: PkgManifest {
+                name: "dev-toolkit".into(),
+                version: "1.0.0".into(),
+                arch: "noarch".into(),
+                description: "Developer environment & package inspection helpers".into(),
+                maintainer: "THZ-BSD Ports".into(),
+                license: "BSD-2-Clause".into(),
+                depends: vec![],
+            },
+            files: vec![PkgFile {
+                path: "/usr/local/bin/devcheck".into(),
+                mode: 0o755,
+                data: b"#!/bin/sh\necho \"=== THZ-BSD Developer Check ===\"\nuname -a\nthzpkg list\nthz-wm status\nkbdmap status\n".to_vec(),
+            }],
+        },
+        ThzPkg {
+            manifest: PkgManifest {
+                name: "thz-desktop".into(),
+                version: "1.0.0".into(),
+                arch: "noarch".into(),
+                description: "THZ-BSD native Wayland desktop session & app suite".into(),
+                maintainer: "THZ-BSD Desktop Team".into(),
+                license: "BSD-2-Clause".into(),
+                depends: vec![],
+            },
+            files: vec![
+                PkgFile {
+                    path: "/etc/xdg/thz-desktop/panel.conf".into(),
+                    mode: 0o644,
+                    data: b"top_panel=true\nbottom_taskbar=true\nshow_desktop_button=true\nworkspaces=4\n".to_vec(),
+                },
+                PkgFile {
+                    path: "/usr/local/share/wayland-sessions/thz-desktop.desktop".into(),
+                    mode: 0o644,
+                    data: b"[Desktop Entry]\nName=THZ-Desktop (Wayland)\nComment=Pure-Rust THZ-BSD Wayland Desktop\nExec=startx\nType=Application\n".to_vec(),
+                },
+            ],
+        },
     ];
 
     let mut count = 0usize;
     for pkg in packages {
+        // Seed `.thzbuild` recipe + source bundle so local source builds take priority
+        let src_path = format!(
+            "{}/{}-{}.src",
+            PKG_SRC_CACHE_DIR, pkg.manifest.name, pkg.manifest.version
+        );
+        let src_bundle = encode_source_bundle(&pkg.files);
+        let _ = vfs.write_file(&src_path, &src_bundle, 0o644, now_ms);
+
+        let port_dir = format!("{}/{}", PKG_PORTS_DIR, pkg.manifest.name);
+        let _ = vfs.mkdir_p(&port_dir, 0o755, now_ms);
+        let recipe = ThzBuildRecipe {
+            prgnam: pkg.manifest.name.clone(),
+            version: pkg.manifest.version.clone(),
+            arch: pkg.manifest.arch.clone(),
+            description: pkg.manifest.description.clone(),
+            maintainer: pkg.manifest.maintainer.clone(),
+            license: pkg.manifest.license.clone(),
+            depends: pkg.manifest.depends.clone(),
+            src_file: src_path,
+            build_stage: "assemble".into(),
+        };
+        let recipe_path = format!("{}/{}.thzbuild", port_dir, pkg.manifest.name);
+        let _ = vfs.write_file(&recipe_path, recipe.serialize().as_bytes(), 0o644, now_ms);
+
+        // Also seed prebuilt `.thzpkg` archive as binary fallback
         let filename = format!("{}/{}-{}.thzpkg", PKG_CACHE_DIR, pkg.manifest.name, pkg.manifest.version);
         let encoded = pkg.encode();
         if vfs.write_file(&filename, &encoded, 0o644, now_ms).is_ok() {

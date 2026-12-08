@@ -7,9 +7,9 @@ use thz_abi::{keycode, mouse_btn, KeyEvent, MouseEvent, Syscall};
 use thz_kernel::fb::Color;
 use thz_kernel::Kernel;
 
+use crate::clients::bench::BenchClient;
 use crate::clients::editor::EditorClient;
 use crate::clients::files::FilesClient;
-use crate::clients::shm_demo::ShmDemoClient;
 use crate::clients::sysmon::SysmonClient;
 use crate::clients::terminal::TerminalClient;
 use crate::clients::{ClientAction, WaylandClient};
@@ -20,33 +20,37 @@ pub const TITLEBAR_H: i32 = 28;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WmProfile {
-    Openbox,
-    I3,
-    Fluxbox,
+    Desktop,
+    Floating,
+    Tiling,
+    Compact,
 }
 
 impl WmProfile {
     pub fn name(self) -> &'static str {
         match self {
-            WmProfile::Openbox => "Openbox",
-            WmProfile::I3 => "i3",
-            WmProfile::Fluxbox => "Fluxbox",
+            WmProfile::Desktop => "Desktop",
+            WmProfile::Floating => "Floating",
+            WmProfile::Tiling => "Tiling",
+            WmProfile::Compact => "Compact",
         }
     }
 
     pub fn next(self) -> Self {
         match self {
-            WmProfile::Openbox => WmProfile::I3,
-            WmProfile::I3 => WmProfile::Fluxbox,
-            WmProfile::Fluxbox => WmProfile::Openbox,
+            WmProfile::Desktop => WmProfile::Floating,
+            WmProfile::Floating => WmProfile::Tiling,
+            WmProfile::Tiling => WmProfile::Compact,
+            WmProfile::Compact => WmProfile::Desktop,
         }
     }
 
     pub fn from_str(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
-            "openbox" | "labwc" => Some(WmProfile::Openbox),
-            "i3" | "i3wm" | "sway" => Some(WmProfile::I3),
-            "fluxbox" => Some(WmProfile::Fluxbox),
+            "desktop" | "mate" => Some(WmProfile::Desktop),
+            "floating" | "openbox" => Some(WmProfile::Floating),
+            "tiling" | "i3" | "i3wm" => Some(WmProfile::Tiling),
+            "compact" | "fluxbox" => Some(WmProfile::Compact),
             _ => None,
         }
     }
@@ -82,7 +86,20 @@ pub struct WaylandCompositor {
 
 impl WaylandCompositor {
     pub fn new(kernel: &mut Kernel) -> Self {
-        let _ = kernel.vfs.write_file("/etc/thz-wm.conf", b"openbox\n", 0o644, kernel.epoch_secs() * 1000);
+        let initial_wm = kernel
+            .vfs
+            .read_file("/etc/thz-wm.conf")
+            .ok()
+            .and_then(|b| core::str::from_utf8(&b).ok().and_then(WmProfile::from_str))
+            .unwrap_or(WmProfile::Desktop);
+        if kernel.vfs.stat("/etc/thz-wm.conf").is_err() {
+            let _ = kernel.vfs.write_file(
+                "/etc/thz-wm.conf",
+                format!("{}\n", initial_wm.name().to_ascii_lowercase()).as_bytes(),
+                0o644,
+                kernel.epoch_secs() * 1000,
+            );
+        }
         let mut comp = Self {
             display: WlDisplay { id: 1 },
             registry: WlRegistry::default(),
@@ -98,7 +115,7 @@ impl WaylandCompositor {
             next_obj_id: 10,
             drag_mode: DragMode::None,
             prev_buttons: 0,
-            wm_profile: WmProfile::Openbox,
+            wm_profile: initial_wm,
             pending_action: None,
         };
         // Launch default desktop apps: Terminal + System Monitor (leaving left desktop icons visible)
@@ -134,9 +151,9 @@ impl WaylandCompositor {
         self.add_window(kernel, x, y, w, h, WaylandClient::Sysmon(mon));
     }
 
-    pub fn spawn_shm_demo(&mut self, kernel: &mut Kernel, x: i32, y: i32, w: u32, h: u32) {
-        let demo = ShmDemoClient::new();
-        self.add_window(kernel, x, y, w, h, WaylandClient::ShmDemo(demo));
+    pub fn spawn_bench(&mut self, kernel: &mut Kernel, x: i32, y: i32, w: u32, h: u32) {
+        let bench = BenchClient::new(kernel);
+        self.add_window(kernel, x, y, w, h, WaylandClient::Bench(bench));
     }
 
     fn add_window(
@@ -306,28 +323,75 @@ impl WaylandCompositor {
             return;
         }
 
-        // Panel bar clicks (top in Openbox/i3, bottom in Fluxbox)
-        let panel_y = if self.wm_profile == WmProfile::Fluxbox {
+        // Bottom taskbar clicks in Desktop mode (Show Desktop, window list, workspace pager)
+        if self.wm_profile == WmProfile::Desktop && self.seat.pointer_y >= kernel.fb.height as i32 - 28 {
+            let w = kernel.fb.width as i32;
+            if (6..64).contains(&self.seat.pointer_x) {
+                let any_visible = self
+                    .windows
+                    .iter()
+                    .any(|win| win.toplevel.workspace == self.active_workspace && !win.toplevel.minimized);
+                for win in &mut self.windows {
+                    if win.toplevel.workspace == self.active_workspace {
+                        win.toplevel.minimized = any_visible;
+                    }
+                }
+                return;
+            }
+            // Workspace pager on bottom right
+            let pager_x0 = w - 126;
+            if self.seat.pointer_x >= pager_x0 && self.seat.pointer_x < w - 6 {
+                let ws = ((self.seat.pointer_x - pager_x0) / 30) as usize;
+                if ws < 4 {
+                    self.active_workspace = ws;
+                }
+                return;
+            }
+            // Window list buttons (x: 72..pager_x0)
+            let mut bx = 72;
+            let mut clicked_idx = None;
+            for (idx, win) in self.windows.iter().enumerate() {
+                if win.toplevel.workspace != self.active_workspace {
+                    continue;
+                }
+                if self.seat.pointer_x >= bx && self.seat.pointer_x < bx + 136 {
+                    clicked_idx = Some(idx);
+                    break;
+                }
+                bx += 142;
+            }
+            if let Some(idx) = clicked_idx {
+                if self.windows[idx].toplevel.focused && !self.windows[idx].toplevel.minimized {
+                    self.windows[idx].toplevel.minimized = true;
+                } else {
+                    self.focus_window_idx(idx);
+                }
+            }
+            return;
+        }
+
+        // Panel bar clicks (top in Desktop/Floating/Tiling, bottom in Compact)
+        let panel_y = if self.wm_profile == WmProfile::Compact {
             kernel.fb.height as i32 - PANEL_H
         } else {
             0
         };
         if self.seat.pointer_y >= panel_y && self.seat.pointer_y < panel_y + PANEL_H {
-            if self.seat.pointer_x < 104 {
+            if self.seat.pointer_x < 94 {
                 self.launcher_open = !self.launcher_open;
                 return;
             }
-            // Workspace buttons at x: 112..232 (30px each)
-            if (112..232).contains(&self.seat.pointer_x) {
-                let ws = ((self.seat.pointer_x - 112) / 30) as usize;
+            // Workspace buttons in top/bottom bar only when not in Desktop mode (Desktop has pager at bottom)
+            if self.wm_profile != WmProfile::Desktop && (102..222).contains(&self.seat.pointer_x) {
+                let ws = ((self.seat.pointer_x - 102) / 30) as usize;
                 if ws < 4 {
                     self.active_workspace = ws;
                     self.launcher_open = false;
                 }
                 return;
             }
-            // WM profile switcher button at x: 240..368
-            if (240..368).contains(&self.seat.pointer_x) {
+            let wm_x0 = if self.wm_profile == WmProfile::Desktop { 102 } else { 230 };
+            if (wm_x0..wm_x0 + 132).contains(&self.seat.pointer_x) {
                 self.wm_profile = self.wm_profile.next();
                 let ts = kernel.epoch_secs() * 1000;
                 let _ = kernel.vfs.write_file(
@@ -338,22 +402,23 @@ impl WaylandCompositor {
                 );
                 return;
             }
-            // Quick-launch panel buttons: +Term, +Files, +Edit, +Plasma
+            // Quick-launch panel buttons: +Term, +Files, +Edit, +Bench
+            let qx0 = wm_x0 + 140;
             let off = (self.windows.len() as i32 % 5) * 24;
-            if (376..436).contains(&self.seat.pointer_x) {
+            if (qx0..qx0 + 60).contains(&self.seat.pointer_x) {
                 self.spawn_terminal(kernel, 120 + off, 70 + off, 640, 440);
                 return;
             }
-            if (442..510).contains(&self.seat.pointer_x) {
+            if (qx0 + 66..qx0 + 134).contains(&self.seat.pointer_x) {
                 self.spawn_files(kernel, 140 + off, 80 + off, 560, 400);
                 return;
             }
-            if (516..576).contains(&self.seat.pointer_x) {
+            if (qx0 + 140..qx0 + 200).contains(&self.seat.pointer_x) {
                 self.spawn_editor(kernel, "/home/root/README.txt", 160 + off, 90 + off, 620, 420);
                 return;
             }
-            if (582..656).contains(&self.seat.pointer_x) {
-                self.spawn_shm_demo(kernel, 200 + off, 110 + off, 420, 320);
+            if (qx0 + 206..qx0 + 274).contains(&self.seat.pointer_x) {
+                self.spawn_bench(kernel, 190 + off, 105 + off, 540, 380);
                 return;
             }
             self.launcher_open = false;
@@ -371,7 +436,7 @@ impl WaylandCompositor {
                     1 => self.spawn_files(kernel, 110 + off, 85 + off, 560, 400),
                     2 => self.spawn_editor(kernel, "/home/root/README.txt", 140 + off, 95 + off, 620, 420),
                     3 => self.spawn_sysmon(kernel, 180 + off, 105 + off, 480, 440),
-                    4 => self.spawn_shm_demo(kernel, 220 + off, 120 + off, 420, 320),
+                    4 => self.spawn_bench(kernel, 210 + off, 115 + off, 540, 380),
                     5 => self.pending_action = Some(ClientAction::SwitchVt(0)),
                     6 => self.pending_action = Some(ClientAction::Reboot),
                     _ => {}
@@ -398,6 +463,11 @@ impl WaylandCompositor {
                     let removed = self.windows.remove(last_idx);
                     kernel.procs.kill_by_command(&removed.toplevel.app_id);
                     kernel.wayland_clients = self.windows.len() as u32;
+                    return;
+                }
+                // Minimize button [_]
+                if self.seat.pointer_x >= sx + sw - 76 && self.seat.pointer_x < sx + sw - 52 {
+                    self.windows[last_idx].toplevel.minimized = true;
                     return;
                 }
                 // Maximize button [+]
@@ -463,7 +533,7 @@ impl WaylandCompositor {
                 1 => self.spawn_files(kernel, 140 + off, 80 + off, 560, 400),
                 2 => self.spawn_editor(kernel, "/home/root/README.txt", 160 + off, 90 + off, 620, 420),
                 3 => self.spawn_sysmon(kernel, 180 + off, 100 + off, 460, 440),
-                4 => self.spawn_shm_demo(kernel, 200 + off, 110 + off, 420, 320),
+                4 => self.spawn_bench(kernel, 190 + off, 105 + off, 540, 380),
                 _ => {}
             }
         }
@@ -486,11 +556,33 @@ impl WaylandCompositor {
     }
 
     fn process_client_action(&mut self, act: ClientAction, kernel: &mut Kernel) {
+        let off = (self.windows.len() as i32 % 5) * 24;
         match act {
             ClientAction::None => {}
             ClientAction::OpenFileInEditor(path) => {
-                let off = (self.windows.len() as i32 % 5) * 24;
                 self.spawn_editor(kernel, &path, 150 + off, 95 + off, 620, 420);
+            }
+            ClientAction::LaunchApp(app) => {
+                use thz_userland::AppLaunch;
+                match app {
+                    AppLaunch::Terminal => self.spawn_terminal(kernel, 120 + off, 70 + off, 640, 440),
+                    AppLaunch::Files(dir) => {
+                        self.spawn_files(kernel, 140 + off, 80 + off, 560, 400);
+                        if let Some(d) = dir {
+                            if let Some(last) = self.windows.last_mut() {
+                                if let WaylandClient::Files(ref mut f) = last.client {
+                                    f.cwd = d;
+                                }
+                            }
+                        }
+                    }
+                    AppLaunch::Editor(file) => {
+                        let p = file.unwrap_or_else(|| "/home/root/README.txt".into());
+                        self.spawn_editor(kernel, &p, 160 + off, 90 + off, 620, 420);
+                    }
+                    AppLaunch::Sysmon => self.spawn_sysmon(kernel, 180 + off, 100 + off, 460, 440),
+                    AppLaunch::Bench => self.spawn_bench(kernel, 190 + off, 105 + off, 540, 380),
+                }
             }
             other => {
                 self.pending_action = Some(other);
@@ -520,13 +612,13 @@ impl WaylandCompositor {
             kernel.fb.fill_rect(0, b * band_h, w, band_h, Color::rgb(r, g, bl));
         }
 
-        // Left-side clickable desktop icons
+        // Left-side clickable desktop icons (honest native THZ-BSD apps)
         let desktop_icons = [
-            ("TERM", "Terminal", Color::rgb(42, 130, 198)),
-            ("DIR", "Files", Color::rgb(214, 162, 62)),
-            ("EDIT", "Editor", Color::rgb(78, 168, 112)),
-            ("MON", "SysMon", Color::rgb(142, 98, 196)),
-            ("SHM", "Plasma", Color::rgb(198, 76, 112)),
+            ("TERM", "thz-term", Color::rgb(42, 130, 198)),
+            ("FILE", "thz-files", Color::rgb(214, 162, 62)),
+            ("EDIT", "thz-edit", Color::rgb(78, 168, 112)),
+            ("MON", "thz-sysmon", Color::rgb(142, 98, 196)),
+            ("BNCH", "thz-bench", Color::rgb(54, 152, 168)),
         ];
         for (idx, (badge, label, col)) in desktop_icons.iter().enumerate() {
             let iy = PANEL_H + 18 + (idx as i32) * 78;
@@ -544,8 +636,8 @@ impl WaylandCompositor {
             None,
         );
 
-        // Automatic tiling layout in i3 mode
-        if self.wm_profile == WmProfile::I3 {
+        // Automatic tiling layout in Tiling mode
+        if self.wm_profile == WmProfile::Tiling {
             let visible_indices: Vec<usize> = self
                 .windows
                 .iter()
@@ -609,7 +701,10 @@ impl WaylandCompositor {
                 .fb
                 .draw_text(sx + 10, sy + 6, &win.toplevel.title, Color::rgb(235, 240, 248), None);
 
-            // Maximize [+] & Close [X] buttons
+            // Minimize [_], Maximize [+] & Close [X] buttons
+            kernel.fb.fill_rect(sx + sw - 75, sy + 5, 20, 18, Color::rgb(48, 64, 88));
+            kernel.fb.draw_text(sx + sw - 69, sy + 6, "_", Color::rgb(230, 236, 244), None);
+
             kernel.fb.fill_rect(sx + sw - 50, sy + 5, 20, 18, Color::rgb(54, 72, 98));
             kernel.fb.draw_text(sx + sw - 44, sy + 6, "+", Color::rgb(230, 236, 244), None);
 
@@ -637,8 +732,8 @@ impl WaylandCompositor {
                 .fill_rect(sx + sw - 8, sy + TITLEBAR_H + sh - 8, 6, 6, Color::rgb(110, 130, 160));
         }
 
-        // BSD Panel (top in Openbox/i3, bottom in Fluxbox)
-        let panel_y = if self.wm_profile == WmProfile::Fluxbox {
+        // BSD Panel (top in Desktop/Floating/Tiling, bottom in Compact)
+        let panel_y = if self.wm_profile == WmProfile::Compact {
             h - PANEL_H
         } else {
             0
@@ -647,25 +742,28 @@ impl WaylandCompositor {
         kernel.fb.fill_rect(0, panel_y + PANEL_H - 1, w, 1, Color::rgb(52, 66, 90));
 
         // Launcher button
-        kernel.fb.fill_rect(6, panel_y + 4, 96, 22, Color::rgb(168, 48, 56));
+        kernel.fb.fill_rect(6, panel_y + 4, 88, 22, Color::rgb(168, 48, 56));
         kernel.fb.draw_text(14, panel_y + 7, "THZ-BSD", Color::rgb(252, 244, 244), None);
 
-        // Workspaces 1..4
-        for ws in 0..4 {
-            let bx = 112 + (ws as i32) * 30;
-            let bg = if ws == self.active_workspace {
-                Color::rgb(64, 112, 176)
-            } else {
-                Color::rgb(36, 44, 58)
-            };
-            kernel.fb.fill_rect(bx, panel_y + 4, 26, 22, bg);
-            kernel.fb.draw_text(bx + 9, panel_y + 7, &format!("{}", ws + 1), Color::rgb(235, 240, 248), None);
+        // Workspaces 1..4 in top/bottom bar only when not in Desktop mode
+        if self.wm_profile != WmProfile::Desktop {
+            for ws in 0..4 {
+                let bx = 102 + (ws as i32) * 30;
+                let bg = if ws == self.active_workspace {
+                    Color::rgb(64, 112, 176)
+                } else {
+                    Color::rgb(36, 44, 58)
+                };
+                kernel.fb.fill_rect(bx, panel_y + 4, 26, 22, bg);
+                kernel.fb.draw_text(bx + 9, panel_y + 7, &format!("{}", ws + 1), Color::rgb(235, 240, 248), None);
+            }
         }
 
         // WM Profile switcher button
-        kernel.fb.fill_rect(240, panel_y + 4, 128, 22, Color::rgb(44, 62, 86));
+        let wm_x0 = if self.wm_profile == WmProfile::Desktop { 102 } else { 230 };
+        kernel.fb.fill_rect(wm_x0, panel_y + 4, 132, 22, Color::rgb(44, 62, 86));
         kernel.fb.draw_text(
-            248,
+            wm_x0 + 8,
             panel_y + 7,
             &format!("WM: {}", self.wm_profile.name()),
             Color::rgb(220, 232, 246),
@@ -673,14 +771,15 @@ impl WaylandCompositor {
         );
 
         // Quick-launch app buttons
-        for (bx, bw, lbl) in [
-            (376, 60, "+Term"),
-            (442, 68, "+Files"),
-            (516, 60, "+Edit"),
-            (582, 74, "+Plasma"),
+        let qx0 = wm_x0 + 140;
+        for (dx, bw, lbl) in [
+            (0, 60, "+Term"),
+            (66, 68, "+Files"),
+            (140, 60, "+Edit"),
+            (206, 68, "+Bench"),
         ] {
-            kernel.fb.fill_rect(bx, panel_y + 4, bw, 22, Color::rgb(38, 52, 74));
-            kernel.fb.draw_text(bx + 6, panel_y + 7, lbl, Color::rgb(220, 235, 250), None);
+            kernel.fb.fill_rect(qx0 + dx, panel_y + 4, bw, 22, Color::rgb(38, 52, 74));
+            kernel.fb.draw_text(qx0 + dx + 6, panel_y + 7, lbl, Color::rgb(220, 235, 250), None);
         }
 
         // Right-side sysctl telemetry
@@ -695,6 +794,47 @@ impl WaylandCompositor {
             .fb
             .draw_text(w - (stats.len() as i32 * 8) - 12, panel_y + 7, &stats, Color::rgb(176, 192, 214), None);
 
+        // Bottom taskbar in Desktop mode (Show Desktop, window list, workspace pager)
+        if self.wm_profile == WmProfile::Desktop {
+            let by = h - 28;
+            kernel.fb.fill_rect(0, by, w, 28, Color::rgb(22, 28, 39));
+            kernel.fb.fill_rect(0, by, w, 1, Color::rgb(52, 66, 90));
+
+            kernel.fb.fill_rect(6, by + 3, 58, 22, Color::rgb(42, 60, 84));
+            kernel.fb.draw_text(14, by + 6, "Desk", Color::rgb(230, 238, 248), None);
+
+            let mut bx = 72;
+            let pager_x0 = w - 126;
+            for win in &self.windows {
+                if win.toplevel.workspace != self.active_workspace || bx + 136 >= pager_x0 {
+                    continue;
+                }
+                let bg = if win.toplevel.focused && !win.toplevel.minimized {
+                    Color::rgb(56, 96, 148)
+                } else {
+                    Color::rgb(34, 42, 56)
+                };
+                kernel.fb.fill_rect(bx, by + 3, 136, 22, bg);
+                let mut label = win.toplevel.app_id.clone();
+                if label.len() > 15 {
+                    label.truncate(15);
+                }
+                kernel.fb.draw_text(bx + 8, by + 6, &label, Color::rgb(232, 238, 246), None);
+                bx += 142;
+            }
+
+            for ws in 0..4 {
+                let px = pager_x0 + (ws as i32) * 30;
+                let bg = if ws == self.active_workspace {
+                    Color::rgb(64, 112, 176)
+                } else {
+                    Color::rgb(36, 44, 58)
+                };
+                kernel.fb.fill_rect(px, by + 3, 26, 22, bg);
+                kernel.fb.draw_text(px + 9, by + 6, &format!("{}", ws + 1), Color::rgb(235, 240, 248), None);
+            }
+        }
+
         // Launcher dropdown
         if self.launcher_open {
             let items = [
@@ -702,7 +842,7 @@ impl WaylandCompositor {
                 "File Manager (thz-files)",
                 "Text Editor (thz-edit)",
                 "System Monitor (thz-sysmon)",
-                "wl_shm Plasma (thz-shm-demo)",
+                "Benchmark Suite (thz-bench)",
                 "Switch to ttyv0 (VT1)",
                 "Reboot System",
             ];

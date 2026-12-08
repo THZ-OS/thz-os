@@ -11,7 +11,7 @@ A BSD-inspired operating system written in pure Rust (`no_std` + `alloc`), runni
 - **`crates/thz-pkg`** — Native compressed, CRC32-verified `.thzpkg` package manager with explicit `.deb`, `.rpm`, and Slackware `.tar`/`.tar.xz` compatibility
 - **`crates/thz-win32`** — DOS MZ + PE32/PE32+ loader and `/home/root/.wine` compatibility prefix (`wine`, `winecfg`)
 - **`crates/thz-userland`** — `/sbin/init`, `/etc/rc` boot runner, POSIX `sh` (`$PATH` execution, pipes, redirections, variables), `startx`, `kbdmap`, `thz-wm`, `thzpkg`, and 30+ BSD utilities + `man` pages
-- **`crates/thz-wayland`** — Wayland protocol server (`wl_compositor`, `wl_shm`, `xdg_toplevel`, `wl_seat`), switchable lightweight WM profiles (`Openbox`, `i3`, `Fluxbox`), desktop icons, and 5 native `wl_shm` clients (`thz-term`, `thz-files`, `thz-edit`, `thz-sysmon`, `thz-shm-demo`)
+- **`crates/thz-wayland`** — Wayland protocol server (`wl_compositor`, `wl_shm`, `xdg_toplevel`, `wl_seat`), switchable lightweight WM profiles (`Openbox`, `i3`, `Fluxbox`), desktop icons, and 5 native `wl_shm` clients (`thz-term`, `thz-files`, `thz-edit`, `thz-sysmon`, `thz-bench`)
 - **`crates/thz-wasm`** — WebAssembly VMM entry point (`cdylib`)
 - **`crates/thz-uefi`** — Bare-metal UEFI OS entry point (`BOOTX64.EFI`, `ExitBootServices`, 32 MiB coalescing heap, GOP framebuffer, `COM1` serial, i8042 PS/2 ABNT2 keyboard & mouse)
 - **`crates/thz-mkimage`** — Pure-Rust FAT16 ESP, ISO-9660 El Torito (`thz-bsd-1.0-amd64.iso`), and GPT USB (`thz-bsd-1.0-amd64-usb.img`) builder

@@ -2,13 +2,14 @@
 
 extern crate alloc;
 
+pub mod bench;
 pub mod init;
 pub mod manpages;
 pub mod shell;
 pub mod utils;
 
 pub use init::run_init;
-pub use shell::{ShellAction, ShellExecResult, ShellSession};
+pub use shell::{AppLaunch, ShellAction, ShellExecResult, ShellSession};
 
 #[cfg(test)]
 mod tests {
@@ -41,7 +42,6 @@ mod tests {
 
         let r_inst = sh.execute_line("thzpkg install sysaudit", &mut k);
         assert_eq!(r_inst.exit_code, 0);
-        assert!(r_inst.output.contains("bsd-fetch-1.0.0"));
         assert!(r_inst.output.contains("sysaudit-1.0.0"));
 
         // Execute installed package command directly via $PATH
@@ -82,5 +82,29 @@ mod tests {
         let sx = sh.execute_line("startx", &mut k);
         assert_eq!(sx.exit_code, 0);
         assert_eq!(sx.action, Some(ShellAction::StartWayland));
+
+        let tri = sh.execute_line("forensics", &mut k);
+        assert_eq!(tri.exit_code, 0);
+        assert!(tri.output.contains("Digital Forensics"));
+        assert!(sh.execute_line("forensic-triage", &mut k).exit_code == 0);
+
+        // Verify thz-desktop package was bootstrapped with real files & configs
+        assert!(k.vfs.stat("/etc/xdg/thz-desktop/panel.conf").is_ok());
+        assert!(k.vfs.stat("/usr/local/share/wayland-sessions/thz-desktop.desktop").is_ok());
+
+        let files_cmd = sh.execute_line("thz-files /etc", &mut k);
+        assert_eq!(files_cmd.exit_code, 0);
+        assert!(matches!(files_cmd.action, Some(ShellAction::LaunchApp(_))));
+
+        let bench_cli = sh.execute_line("thz-bench", &mut k);
+        assert_eq!(bench_cli.exit_code, 0);
+        assert!(bench_cli.output.contains("CPU Integer ALU"));
+        assert!(bench_cli.output.contains("RAM Bandwidth"));
+        assert!(bench_cli.output.contains("Crypto SHA256+ARX"));
+        assert!(bench_cli.output.contains("VFS Storage I/O"));
+
+        let bench_gui = sh.execute_line("thz-bench gui", &mut k);
+        assert_eq!(bench_gui.exit_code, 0);
+        assert_eq!(bench_gui.action, Some(ShellAction::LaunchApp(AppLaunch::Bench)));
     }
 }

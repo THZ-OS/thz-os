@@ -3,6 +3,27 @@
 use std::alloc::{alloc, dealloc, Layout};
 use std::cell::RefCell;
 
+#[cfg(target_arch = "wasm32")]
+#[link(wasm_import_module = "env")]
+extern "C" {
+    fn host_now_ms() -> f64;
+}
+
+fn platform_now_ms() -> f64 {
+    #[cfg(target_arch = "wasm32")]
+    {
+        unsafe { host_now_ms() }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::sync::OnceLock;
+        use std::time::Instant;
+        static START: OnceLock<Instant> = OnceLock::new();
+        let start = START.get_or_init(Instant::now);
+        start.elapsed().as_secs_f64() * 1000.0
+    }
+}
+
 use thz_abi::{keycode, BootInfo, KeyEvent, MouseEvent, Telemetry, VmState};
 use thz_boot::{BootDecision, Bootloader};
 use thz_kernel::fb::Framebuffer;
@@ -55,6 +76,7 @@ impl VmInstance {
         info.fb_width = self.last_width;
         info.fb_height = self.last_height;
         let mut kernel = Kernel::boot(info.clone(), now_ms);
+        kernel.clock_fn = Some(platform_now_ms);
         if let Some(snap) = self.pending_snapshot.take() {
             let _ = kernel.vfs.import_snapshot(&snap, kernel.epoch_secs() * 1000);
         }
@@ -214,7 +236,7 @@ impl VmInstance {
                                     }
                                 }
                                 match res.action {
-                                    Some(ShellAction::StartWayland) => {
+                                    Some(ShellAction::StartWayland) | Some(ShellAction::LaunchApp(_)) => {
                                         if self.compositor.is_none() {
                                             self.compositor = Some(WaylandCompositor::new(k));
                                         }
