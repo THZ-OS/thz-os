@@ -13,6 +13,12 @@ log() {
 log "=== THZ-BSD Native Verification Started: $(date) ==="
 log "Boot method: $(sysctl -n machdep.bootmethod 2>/dev/null || echo unknown)"
 
+# nuageinit runs before lightdm in FreeBSD rcorder; start lightdm explicitly for verification
+if ! pgrep -x lightdm >/dev/null 2>&1; then
+    log "Starting lightdm service for verification..."
+    service lightdm start >> "$LOG_OUT" 2>&1 || true
+fi
+
 # Wait up to 45s for LightDM + Xorg + Greeter to come up
 WAIT=0
 PASS=0
@@ -59,5 +65,5 @@ else
     fi
 fi
 
-# Print to serial console so host captures it reliably
-cat "$LOG_OUT" > /dev/ttyu0 2>/dev/null || cat "$LOG_OUT"
+# Print summary log once (runcmd already redirects stdout to /dev/ttyu0)
+cat "$LOG_OUT"
