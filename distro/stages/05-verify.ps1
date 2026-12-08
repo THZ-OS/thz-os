@@ -18,7 +18,7 @@ if (Test-StageSkip -Stage $Stage -ArtifactPath $GuestLog -Force:$Force) { exit 0
 # Disposable overlay so verification never mutates 04-desktop.qcow2
 New-Qcow2Overlay -BackingFile $Backing -OutFile $VerifyQcow
 
-$runCmd = "mkdir -p /mnt/thzseed && (umount /dev/cd0 2>/dev/null || true) && mount -t cd9660 /dev/cd0 /mnt/thzseed && cp /mnt/thzseed/05-verify.sh /tmp/05-verify.sh && (sh /tmp/05-verify.sh || echo THZ_VERIFY_FAIL); umount /mnt/thzseed 2>/dev/null || true; sync; sync; shutdown -p now"
+$runCmd = "[ -w /dev/ttyu0 ] && exec >/dev/ttyu0 2>&1; mkdir -p /mnt/thzseed && (umount /dev/cd0 2>/dev/null || true) && mount -t cd9660 /dev/cd0 /mnt/thzseed && cp /mnt/thzseed/05-verify.sh /tmp/05-verify.sh && (sh /tmp/05-verify.sh || echo THZ_VERIFY_FAIL); umount /mnt/thzseed 2>/dev/null || true; sync; sync; shutdown -p now"
 New-SeedIso -StageName $Stage `
     -RunCmd $runCmd `
     -CopyFiles @((Join-Path $p.ProvisionDir "05-verify.sh")) `
