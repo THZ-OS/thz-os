@@ -10,3 +10,6 @@ thz-kernel = { path = "../thz-kernel" }
 thz-pkg = { path = "../thz-pkg" }
 thz-win32 = { path = "../thz-win32" }
 thz-forensics = { path = "../thz-forensics" }
+thz-re = { path = "../thz-re" }
+thz-lang = { path = "../thz-lang" }
+thz-escpos = { path = "../thz-escpos" }

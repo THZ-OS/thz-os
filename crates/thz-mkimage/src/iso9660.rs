@@ -100,6 +100,72 @@ pub fn build_uefi_iso(esp_fat16: &[u8]) -> Vec<u8> {
     iso
 }
 
+/// Build a pure-Rust ISO-9660 data image with Volume ID `vol_id` (e.g. `cidata`)
+/// containing flat files in the root directory.
+pub fn build_data_iso(vol_id: &str, files: &[(&str, &[u8])]) -> Vec<u8> {
+    let root_lba: u32 = 18;
+    let mut next_lba: u32 = 19;
+    let mut placements = Vec::with_capacity(files.len());
+    for (name, data) in files {
+        let sectors = ((data.len() + ISO_SECTOR - 1) / ISO_SECTOR).max(1) as u32;
+        placements.push((*name, *data, next_lba, sectors));
+        next_lba += sectors;
+    }
+    let total_sectors = next_lba as usize;
+    let mut iso = vec![0u8; total_sectors * ISO_SECTOR];
+
+    // LBA 16: Primary Volume Descriptor
+    {
+        let pvd = &mut iso[16 * ISO_SECTOR..17 * ISO_SECTOR];
+        pvd[0] = 1;
+        pvd[1..6].copy_from_slice(b"CD001");
+        pvd[6] = 1;
+        write_str_padded(&mut pvd[8..40], b"THZBSD");
+        write_str_padded(&mut pvd[40..72], vol_id.as_bytes());
+        write_both_u32(&mut pvd[80..88], total_sectors as u32);
+        write_both_u16(&mut pvd[120..124], 1);
+        write_both_u16(&mut pvd[124..128], 1);
+        write_both_u16(&mut pvd[128..132], ISO_SECTOR as u16);
+        let root_rec = &mut pvd[156..190];
+        write_iso_dir_record(root_rec, root_lba, ISO_SECTOR as u32, true, b"\x00");
+        pvd[881] = 1;
+    }
+
+    // LBA 17: Volume Descriptor Set Terminator
+    {
+        let term = &mut iso[17 * ISO_SECTOR..18 * ISO_SECTOR];
+        term[0] = 255;
+        term[1..6].copy_from_slice(b"CD001");
+        term[6] = 1;
+    }
+
+    // LBA 18: Root Directory
+    {
+        let dir = &mut iso[root_lba as usize * ISO_SECTOR..(root_lba as usize + 1) * ISO_SECTOR];
+        let mut off = 0usize;
+        off += write_iso_dir_record(&mut dir[off..], root_lba, ISO_SECTOR as u32, true, b"\x00");
+        off += write_iso_dir_record(&mut dir[off..], root_lba, ISO_SECTOR as u32, true, b"\x01");
+        for (name, data, lba, _) in &placements {
+            let iso_name = format!("{};1", name.to_ascii_uppercase());
+            off += write_iso_dir_record(
+                &mut dir[off..],
+                *lba,
+                data.len() as u32,
+                false,
+                iso_name.as_bytes(),
+            );
+        }
+    }
+
+    // File payloads
+    for (_, data, lba, _) in placements {
+        let start = lba as usize * ISO_SECTOR;
+        iso[start..start + data.len()].copy_from_slice(data);
+    }
+
+    iso
+}
+
 fn write_str_padded(dst: &mut [u8], s: &[u8]) {
     dst.fill(b' ');
     let n = s.len().min(dst.len());

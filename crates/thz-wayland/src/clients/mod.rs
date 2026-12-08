@@ -2,7 +2,9 @@
 
 pub mod bench;
 pub mod editor;
+pub mod escpos;
 pub mod files;
+pub mod re;
 pub mod sysmon;
 pub mod terminal;
 
@@ -30,6 +32,8 @@ pub enum WaylandClient {
     Editor(editor::EditorClient),
     Sysmon(sysmon::SysmonClient),
     Bench(bench::BenchClient),
+    Reverse(re::ReClient),
+    EscPos(escpos::EscPosClient),
 }
 
 impl WaylandClient {
@@ -40,6 +44,8 @@ impl WaylandClient {
             WaylandClient::Editor(_) => "thz-edit",
             WaylandClient::Sysmon(_) => "thz-sysmon",
             WaylandClient::Bench(_) => "thz-bench",
+            WaylandClient::Reverse(_) => "thz-re",
+            WaylandClient::EscPos(_) => "thz-escpos",
         }
     }
 
@@ -53,6 +59,8 @@ impl WaylandClient {
             }
             WaylandClient::Sysmon(_) => "thz-sysmon — System Monitor".into(),
             WaylandClient::Bench(_) => "thz-bench — Benchmark Suite".into(),
+            WaylandClient::Reverse(c) => format!("thz-re — {}", c.target_path),
+            WaylandClient::EscPos(_) => "thz-escpos — Thermal Spool".into(),
         }
     }
 
@@ -62,6 +70,8 @@ impl WaylandClient {
             WaylandClient::Files(c) => c.handle_key(ev, kernel),
             WaylandClient::Editor(c) => c.handle_key(ev, kernel),
             WaylandClient::Sysmon(_) | WaylandClient::Bench(_) => ClientAction::None,
+            WaylandClient::Reverse(c) => c.handle_key(ev),
+            WaylandClient::EscPos(c) => c.handle_key(ev),
         }
     }
 
@@ -75,6 +85,8 @@ impl WaylandClient {
             WaylandClient::Editor(c) => c.handle_click(lx, ly, kernel),
             WaylandClient::Sysmon(_) => ClientAction::None,
             WaylandClient::Bench(c) => c.handle_click(lx, ly, kernel),
+            WaylandClient::Reverse(c) => c.handle_click(lx, ly, kernel),
+            WaylandClient::EscPos(c) => c.handle_click(lx, ly, kernel),
         }
     }
 
@@ -93,6 +105,8 @@ impl WaylandClient {
             WaylandClient::Editor(c) => c.render(pool, focused),
             WaylandClient::Sysmon(c) => c.render(pool, kernel, now_ms),
             WaylandClient::Bench(c) => c.render(pool, kernel),
+            WaylandClient::Reverse(c) => c.render(pool, kernel),
+            WaylandClient::EscPos(c) => c.render(pool, kernel),
         }
     }
 }

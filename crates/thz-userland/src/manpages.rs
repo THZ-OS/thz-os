@@ -98,7 +98,46 @@ pub fn get_manpage(topic: &str) -> Option<&'static str> {
                  base64 [-d] <in>        Encode or decode Base64\n\
                  forensics               Full VFS/proc/hash triage report\n\
                  forensic-triage         Automated triage script\n\
-                 sec-audit               Security & sysctl audit\n",
+                 sec-audit               Security & sysctl audit\n\
+                 thz-carve <img> [dir]   Magic-byte file carving (PNG/JPEG/PDF/ZIP/PE/ELF)\n\
+                 thz-disk <img>          Read-only MBR/GPT/FAT/NTFS forensic inspector\n\
+                 thz-custody             SHA-256 Merkle chain-of-custody collect & verify\n",
+        ),
+        "re" | "thz-re" => Some(
+            "THZ-RE(1)               General Commands Manual               THZ-RE(1)\n\n\
+             NAME\n    thz-re - Reverse engineering & binary inspector (ELF/PE/WASM/XEX2)\n\n\
+             SYNOPSIS\n\
+                 thz-re gui [file]\n\
+                 thz-re info <file>\n\
+                 thz-re disasm <file> [max_insns]\n\
+                 thz-re entropy <file>\n\
+                 thz-re recomp <file> [out.rs]\n",
+        ),
+        "thz-lang" | "thz" => Some(
+            "THZ(1)                  General Commands Manual                  THZ(1)\n\n\
+             NAME\n    thz - Native THZ-LANG compiler & bytecode VM\n\n\
+             SYNOPSIS\n\
+                 thz run <file.thz>\n\
+                 thz check <file.thz>\n\
+                 thz disasm <file.thz>\n\
+                 thz eval \"<code...>\"\n",
+        ),
+        "cpuguardian" | "thz-clean" => Some(
+            "CPUGUARDIAN(8)          System Manager's Manual          CPUGUARDIAN(8)\n\n\
+             NAME\n    cpuguardian, thz-clean - Kernel latency brake & VFS residue cleaner\n\n\
+             SYNOPSIS\n\
+                 cpuguardian [status|brake|release|budget <ms>]\n\
+                 thz-clean [scan|--dry-run]\n",
+        ),
+        "escpos" | "thz-escpos" => Some(
+            "THZ-ESCPOS(1)           General Commands Manual           THZ-ESCPOS(1)\n\n\
+             NAME\n    thz-escpos - ESC/POS thermal receipt builder, UART emitter & previewer\n\n\
+             SYNOPSIS\n\
+                 thz-escpos gui\n\
+                 thz-escpos test [--uart]\n\
+                 thz-escpos custody [--uart]\n\
+                 thz-escpos text \"<msg>\" [--uart]\n\
+                 thz-escpos inspect [file]\n",
         ),
         _ => None,
     }

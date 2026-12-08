@@ -3,6 +3,7 @@
 extern crate alloc;
 
 pub mod bench;
+pub mod clean;
 pub mod init;
 pub mod manpages;
 pub mod shell;
@@ -106,5 +107,38 @@ mod tests {
         let bench_gui = sh.execute_line("thz-bench gui", &mut k);
         assert_eq!(bench_gui.exit_code, 0);
         assert_eq!(bench_gui.action, Some(ShellAction::LaunchApp(AppLaunch::Bench)));
+
+        // Verify THZ-LANG, RE, Forensics v2, CpuGuardian, thz-clean, and ESC/POS
+        let thz_res = sh.execute_line("thz run /home/root/auditoria.thz", &mut k);
+        assert_eq!(thz_res.exit_code, 0);
+        assert!(thz_res.output.contains("[THZ-LANG] SHA256="));
+
+        let re_res = sh.execute_line("thz-re info /usr/share/samples/probe.elf", &mut k);
+        assert_eq!(re_res.exit_code, 0);
+        assert!(re_res.output.contains("ELF64"));
+
+        let carve_res = sh.execute_line("thz-carve /usr/share/forensics/evidence_disk.img /tmp/carved", &mut k);
+        assert_eq!(carve_res.exit_code, 0);
+        assert!(carve_res.output.contains("png"));
+
+        let custody_res = sh.execute_line("thz-custody collect /etc/rc -o /tmp/custody.md", &mut k);
+        assert_eq!(custody_res.exit_code, 0);
+        assert!(custody_res.output.contains("Merkle:"));
+        let verify_res = sh.execute_line("thz-custody verify /tmp/custody.md", &mut k);
+        assert_eq!(verify_res.exit_code, 0);
+
+        let cg_brk = sh.execute_line("cpuguardian brake", &mut k);
+        assert_eq!(cg_brk.exit_code, 0);
+        assert!(k.guardian.brake_active);
+        let cg_rel = sh.execute_line("cpuguardian release", &mut k);
+        assert_eq!(cg_rel.exit_code, 0);
+        assert!(!k.guardian.brake_active);
+
+        let clean_res = sh.execute_line("thz-clean", &mut k);
+        assert_eq!(clean_res.exit_code, 0);
+
+        let pos_res = sh.execute_line("thz-escpos test --uart", &mut k);
+        assert_eq!(pos_res.exit_code, 0);
+        assert!(!k.serial_out.is_empty());
     }
 }

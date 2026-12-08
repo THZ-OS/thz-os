@@ -1,0 +1,3 @@
+# THZ-BSD Labwc (Wayland + XWayland) autostart
+mate-panel &
+mate-terminal &

@@ -11,6 +11,8 @@ use std::path::PathBuf;
 fn main() {
     let args: Vec<String> = env::args().collect();
     let mut efi_path: Option<PathBuf> = None;
+    let mut cidata_dir: Option<PathBuf> = None;
+    let mut out_file: Option<PathBuf> = None;
     let mut out_dir = PathBuf::from("dist");
 
     let mut i = 1;
@@ -20,12 +22,42 @@ fn main() {
                 efi_path = Some(PathBuf::from(&args[i + 1]));
                 i += 2;
             }
+            "--cidata" if i + 1 < args.len() => {
+                cidata_dir = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--out" if i + 1 < args.len() => {
+                out_file = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
             "--out-dir" if i + 1 < args.len() => {
                 out_dir = PathBuf::from(&args[i + 1]);
                 i += 2;
             }
             _ => i += 1,
         }
+    }
+
+    if let Some(dir) = cidata_dir {
+        let out = out_file.expect("usage: thz-mkimage --cidata <dir> --out <seed.iso>");
+        let mut loaded = Vec::new();
+        for ent in fs::read_dir(&dir).expect("failed to read --cidata directory") {
+            let ent = ent.expect("dir entry error");
+            let path = ent.path();
+            if path.is_file() {
+                let name = ent.file_name().to_string_lossy().to_string();
+                let bytes = fs::read(&path).expect("failed to read cidata file");
+                loaded.push((name, bytes));
+            }
+        }
+        let refs: Vec<(&str, &[u8])> = loaded.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+        let iso = iso9660::build_data_iso("cidata", &refs);
+        if let Some(p) = out.parent() {
+            fs::create_dir_all(p).ok();
+        }
+        fs::write(&out, &iso).expect("failed to write cidata ISO");
+        println!("Generated cidata ISO: {} ({} KB)", out.display(), iso.len() / 1024);
+        return;
     }
 
     let efi_path = efi_path.expect("usage: thz-mkimage --efi <BOOTX64.EFI> [--out-dir <dir>]");

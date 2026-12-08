@@ -19,6 +19,95 @@ pub fn run_init(kernel: &mut Kernel) {
     thz_win32::init_wine_prefix(&mut kernel.vfs, ts);
     kernel.log_dmesg("wine0: initialized Win32 prefix at /home/root/.wine");
 
+    // Idempotent first-boot bootstrap: seed RE, Forensics, THZ-LANG, and ESC/POS samples
+    let _ = kernel.vfs.mkdir_p("/usr/share/samples", 0o755, ts);
+    if kernel.vfs.stat("/usr/share/samples/probe.elf").is_err() {
+        let _ = kernel.vfs.write_file(
+            "/usr/share/samples/probe.elf",
+            &thz_re::build_sample_elf64(),
+            0o755,
+            ts,
+        );
+    }
+    if kernel.vfs.stat("/usr/share/samples/xenon_demo.xex").is_err() {
+        let _ = kernel.vfs.write_file(
+            "/usr/share/samples/xenon_demo.xex",
+            &thz_re::build_sample_xex2(),
+            0o644,
+            ts,
+        );
+    }
+    let _ = kernel.vfs.mkdir_p("/usr/share/forensics", 0o755, ts);
+    if kernel.vfs.stat("/usr/share/forensics/evidence_disk.img").is_err() {
+        let _ = kernel.vfs.write_file(
+            "/usr/share/forensics/evidence_disk.img",
+            &thz_forensics::build_sample_forensic_disk(),
+            0o644,
+            ts,
+        );
+    }
+    if kernel.vfs.stat("/home/root/auditoria.thz").is_err() {
+        let sample_thz = b"PROGRAMA AuditoriaSeguranca\n\n\
+METADADOS_ARQUITETURA\n\
+    DOMINIO: \"CyberSecurity\"\n\
+    VERSAO: \"3.0.0\"\n\
+FIM_METADADOS\n\n\
+ESTRUTURA Alvo\n\
+    caminho : TEXTO\n\
+    sha256  : TEXTO\n\
+FIM_ESTRUTURA\n\n\
+REGRA_NEGOCIO TriagemSistema\n\
+    IDENTIFICADOR_REGRA: \"BR-SEC-001\"\n\
+    CONTRATO_ENTRADA\n\
+        EXIGE limite > 0\n\
+    FIM_CONTRATO_ENTRADA\n\
+    OPERACAO Auditar(limite: INTEIRO32) : Alvo\n\
+    INICIO\n\
+        VARIAVEL arch : TEXTO <- CONFIG.obter(\"hw.machine\", \"amd64\")\n\
+        VARIAVEL h : TEXTO <- SEGURANCA.sha256(\"THZ-BSD:\" + arch)\n\
+        EXIBA \"[THZ-LANG] Arch=\" + arch + \" | Limit=\" + limite\n\
+        EXIBA \"[THZ-LANG] SHA256=\" + h\n\
+        RETORNE CRIAR Alvo(caminho: \"/etc/rc\", sha256: h)\n\
+    FIM\n\
+FIM_REGRA_NEGOCIO\n\n\
+PROCEDIMENTO Principal()\n\
+INICIO\n\
+    VARIAVEL r : Alvo <- Auditar(1)\n\
+    EXIBA \"Concluido: \" + r\n\
+FIM\n\
+FIM_PROGRAMA\n";
+        let _ = kernel.vfs.write_file("/home/root/auditoria.thz", sample_thz, 0o644, ts);
+    }
+    let _ = kernel.vfs.mkdir_p("/usr/share/thz-lang/exemplos", 0o755, ts);
+    if kernel.vfs.stat("/usr/share/thz-lang/exemplos/01_enxuta.thz").is_err() {
+        let _ = kernel.vfs.write_file(
+            "/usr/share/thz-lang/exemplos/01_enxuta.thz",
+            b"programa OlaEnxuto:\n    funcao somar(a: INTEIRO32, b: INTEIRO32) -> INTEIRO32:\n        retorne a + b\n\n    procedimento Principal():\n        total := somar(19, 23)\n        exiba f\"Total={total}\"\n",
+            0o644,
+            ts,
+        );
+        let _ = kernel.vfs.write_file(
+            "/usr/share/thz-lang/exemplos/02_decimal_ddd.thz",
+            b"PROGRAMA DecimalDDD\nPROCEDIMENTO Principal()\nINICIO\n    VARIAVEL a : DECIMAL(10, 4) <- 0.1000\n    VARIAVEL b : DECIMAL(10, 4) <- 0.2000\n    EXIBA \"0.1 + 0.2 = \" + (a + b)\n    EXIBA \"1.005 -> \" + MATEMATICA.arredondar(1.005, 2)\n    EXIBA \"1.015 -> \" + MATEMATICA.arredondar(1.015, 2)\nFIM\nFIM_PROGRAMA\n",
+            0o644,
+            ts,
+        );
+        let _ = kernel.vfs.write_file(
+            "/usr/share/thz-lang/exemplos/03_cobol_interop.thz",
+            b"PROGRAMA CobolInterop\nBLOCO_COBOL\n    IDENTIFICATION DIVISION.\n    PROGRAM-ID. CALC-TARIFA.\n    DATA DIVISION.\n    LINKAGE SECTION.\n    01 LK-SALDO     PIC S9(11)V99 COMP-3.\n    01 LK-TARIFA    PIC S9(7)V99 COMP-3.\n    PROCEDURE DIVISION USING LK-SALDO LK-TARIFA.\n        IF LK-SALDO < 1000.00\n            MOVE 25.50 TO LK-TARIFA\n        ELSE\n            MOVE 10.00 TO LK-TARIFA\n        END-IF.\n        GOBACK.\nFIM_BLOCO_COBOL\nPROCEDIMENTO Principal()\nINICIO\n    VARIAVEL tarifa : DECIMAL(10, 2) <- 0.00\n    COBOL.CALC_TARIFA(850.00, tarifa)\n    EXIBA \"Tarifa=\" + tarifa\nFIM\nFIM_PROGRAMA\n",
+            0o644,
+            ts,
+        );
+    }
+    let _ = kernel.vfs.mkdir_p("/var/spool/escpos", 0o755, ts);
+    if kernel.vfs.stat("/var/spool/escpos/last.escpos").is_err() {
+        let ticket = thz_escpos::build_selftest_ticket(
+            &kernel.boot_info.arch,
+            "1.0-RELEASE",
+        );
+        let _ = kernel.vfs.write_file("/var/spool/escpos/last.escpos", &ticket, 0o644, ts);
+    }
+
     // Idempotent first-boot bootstrap: install THZ-Desktop, dev & forensics if missing
     let bootstrap_pkgs = [
         "thz-desktop",
@@ -74,6 +163,7 @@ pub fn run_init(kernel: &mut Kernel) {
         // Spawn standard BSD daemons
         kernel.procs.spawn(1, "?", "/usr/sbin/syslogd -s", 384);
         kernel.procs.spawn(1, "?", "/sbin/devd", 320);
+        kernel.procs.spawn(1, "?", "/sbin/cpuguardian", 256);
         kernel.procs.spawn(1, "ttyv0", "/usr/libexec/getty Pc ttyv0", 256);
         kernel.procs.spawn(1, "ttyv1", "/usr/libexec/getty Pc ttyv1", 256);
         kernel.procs.spawn(1, "ttyv2", "dmesg -w", 192);

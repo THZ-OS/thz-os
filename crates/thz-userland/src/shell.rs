@@ -17,6 +17,8 @@ pub enum AppLaunch {
     Editor(Option<String>),
     Sysmon,
     Bench,
+    Reverse(Option<String>),
+    EscPos,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

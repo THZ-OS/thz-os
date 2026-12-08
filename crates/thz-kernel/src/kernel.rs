@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 use thz_abi::{BootInfo, Errno, Syscall};
 
 use crate::fb::Framebuffer;
+use crate::guardian::CpuGuardian;
 use crate::proc::ProcessTable;
 use crate::sysctl::SysctlMib;
 use crate::vfs::Vfs;
@@ -31,6 +32,7 @@ pub struct Kernel {
     pub wayland_active: bool,
     pub wayland_clients: u32,
     pub clock_fn: Option<fn() -> f64>,
+    pub guardian: CpuGuardian,
 }
 
 impl Kernel {
@@ -83,6 +85,7 @@ impl Kernel {
             wayland_active: false,
             wayland_clients: 0,
             clock_fn: None,
+            guardian: CpuGuardian::new(),
             boot_info,
         };
 
@@ -111,7 +114,11 @@ impl Kernel {
     }
 
     pub fn tick(&mut self, now_ms: f64) {
+        let prev = self.now_ms;
         self.now_ms = now_ms;
+        let used_kb = (self.vfs.total_used_bytes() / 1024) as u32 + self.procs.total_mem_kb();
+        self.guardian
+            .on_tick(prev, now_ms, used_kb, self.boot_info.phys_mem_kb);
         self.procs.tick_all();
         self.sync_dynamic_proc_and_sysctl();
     }
@@ -203,6 +210,22 @@ impl Kernel {
             .set_kernel("vm.stats.free_kb", &free_kb.to_string());
         self.sysctl
             .set_kernel("machdep.wayland.clients", &self.wayland_clients.to_string());
+        self.sysctl.set_kernel(
+            "kern.cpuguardian.enable",
+            if self.guardian.enabled { "1" } else { "0" },
+        );
+        self.sysctl.set_kernel(
+            "kern.cpuguardian.brake",
+            if self.guardian.brake_active { "1" } else { "0" },
+        );
+        self.sysctl.set_kernel(
+            "kern.cpuguardian.frame_ms",
+            &format!("{:.2}", self.guardian.last_delta_ms),
+        );
+        self.sysctl.set_kernel(
+            "kern.cpuguardian.events",
+            &self.guardian.overload_events.to_string(),
+        );
 
         let uptime = self.uptime_secs();
         let ts = self.epoch_secs() * 1000;
