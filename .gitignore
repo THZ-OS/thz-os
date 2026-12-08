@@ -4,6 +4,9 @@ dist/
 distro/cache/
 distro/build/
 distro/logs/
+chimera/cache/
+chimera/build/
+chimera/logs/
 .thz-tools/
 Cargo.lock
 

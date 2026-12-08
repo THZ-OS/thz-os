@@ -1,0 +1,24 @@
+#!/bin/sh
+# THZ-OS Chimera Edition system info banner
+set -u
+
+CYAN='\033[1;36m'
+DIM='\033[0;36m'
+WHITE='\033[1;37m'
+RESET='\033[0m'
+
+HOST_NAME="$(hostname 2>/dev/null || echo thz-os)"
+KERNEL="$(uname -srm)"
+SHELL_NAME="${SHELL##*/}"
+MEM_KB="$(awk '/MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)"
+MEM_MB="$((MEM_KB / 1024))"
+PKGS_COUNT="$(apk list -I 2>/dev/null | wc -l | tr -d ' ' || echo 0)"
+
+printf "${CYAN}  _____ _   _ _____     ${WHITE}%s@%s${RESET}\n" "${USER:-thz}" "$HOST_NAME"
+printf "${CYAN} |_   _| | | |__  /     ${DIM}---------------------------${RESET}\n"
+printf "${CYAN}   | | | |_| | / /      ${CYAN}OS:${RESET}       THZ-OS (Chimera Linux Base)\n"
+printf "${CYAN}   | | |  _  |/ /_      ${CYAN}Userland:${RESET} FreeBSD + LLVM/Clang + musl\n"
+printf "${CYAN}   |_| |_| |_/____|     ${CYAN}Init:${RESET}     dinit\n"
+printf "${CYAN}                        ${CYAN}Kernel:${RESET}   %s\n" "$KERNEL"
+printf "${CYAN}   Cyber Dark Edition   ${CYAN}Memory:${RESET}   %s MiB\n" "$MEM_MB"
+printf "${CYAN}                        ${CYAN}Pkgs:${RESET}     %s (apk)\n\n" "$PKGS_COUNT"

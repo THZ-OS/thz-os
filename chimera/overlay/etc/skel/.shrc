@@ -1,0 +1,5 @@
+export ENV="$HOME/.shrc"
+PS1="\[\033[1;36m\]\u@\h\[\033[0m\]:\[\033[0;37m\]\w\[\033[1;36m\] \$ \[\033[0m\]"
+case "$-" in
+    *i*) command -v thz-fetch >/dev/null 2>&1 && thz-fetch ;;
+esac

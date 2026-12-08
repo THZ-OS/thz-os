@@ -1,0 +1,7 @@
+NAME="THZ-OS"
+VERSION="0.2.0-chimera"
+ID=thz-os
+ID_LIKE=chimera
+PRETTY_NAME="THZ-OS (Chimera Linux + FreeBSD Userland)"
+HOME_URL="https://github.com/THZ-OS/thz-os"
+SUPPORT_URL="https://github.com/THZ-OS/thz-os/issues"
