@@ -15,14 +15,24 @@ if (-not (Test-Path $SourceQcow)) {
 }
 if (Test-StageSkip -Stage $Stage -ArtifactPath $PrimaryOut -Force:$Force) { exit 0 }
 
+# Pre-clean all target VM files first so old 14GB artifacts don't exhaust disk space
+foreach ($fmt in $Formats) {
+    $stale = Join-Path $p.DistDir "thz-bsd-native-amd64.$fmt"
+    if (Test-Path $stale) { Remove-Item -Force $stale }
+}
+
 $qemuImg = Find-DistroTool -Name "qemu-img"
 $exported = @{}
 
 foreach ($fmt in $Formats) {
     $outFile = Join-Path $p.DistDir "thz-bsd-native-amd64.$fmt"
     Write-StageBanner -Stage $Stage -Message "Exporting $fmt -> $outFile..."
-    if (Test-Path $outFile) { Remove-Item -Force $outFile }
-    & $qemuImg convert -f qcow2 -O $fmt $SourceQcow $outFile
+    switch ($fmt) {
+        "qcow2" { & $qemuImg convert -c -f qcow2 -O qcow2 $SourceQcow $outFile }
+        "vmdk"  { & $qemuImg convert -f qcow2 -O vmdk -o subformat=streamOptimized $SourceQcow $outFile }
+        "vhdx"  { & $qemuImg convert -f qcow2 -O vhdx -o subformat=dynamic $SourceQcow $outFile }
+        default { & $qemuImg convert -f qcow2 -O $fmt $SourceQcow $outFile }
+    }
     if ($LASTEXITCODE -ne 0) {
         Write-StageState -Stage $Stage -Status "failed" -Artifact $outFile
         throw "qemu-img convert to $fmt failed."
