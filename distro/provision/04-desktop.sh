@@ -14,7 +14,7 @@ chmod +x /usr/local/bin/thz-linux /usr/local/bin/thz-fetch /usr/local/bin/thz-up
 
 if [ -f /etc/rc.conf.thz ]; then
     while IFS= read -r kv; do
-        clean_kv="$(echo "$kv" | tr -d '\r')"
+        clean_kv="$(echo "$kv" | tr -d '"\r')"
         [ -z "$clean_kv" ] && continue
         sysrc "$clean_kv"
     done < /etc/rc.conf.thz
