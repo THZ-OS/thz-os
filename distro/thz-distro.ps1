@@ -52,7 +52,7 @@ function Show-Help {
     Write-Host "  status                  Show checkpoint status for all 7 stages"
     Write-Host "  build [-From X] [-To Y] Run pipeline stages in order (default: 01-fetch -> 07-export-iso)"
     Write-Host "  stage <name> [-Force]   Run a single stage (e.g., 04-desktop)"
-    Write-Host "  run <qemu|vbox|iso>     Boot the generated distro (-DebugMode for serial console)"
+    Write-Host "  run [vbox|qemu|iso]     Boot the generated distro (default: vbox; -DebugMode for serial)"
     Write-Host "  clean [-Stage X | -All] Remove stage checkpoints or all build/log artifacts"
 }
 
@@ -138,6 +138,7 @@ function Invoke-Build {
 
 function Invoke-Run {
     param([string]$Mode)
+    if ([string]::IsNullOrWhiteSpace($Mode)) { $Mode = "vbox" }
     $p = Get-DistroPaths
     switch ($Mode) {
         "qemu" {

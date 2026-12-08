@@ -13,13 +13,16 @@ log() {
 log "=== THZ-BSD Native Verification Started: $(date) ==="
 log "Boot method: $(sysctl -n machdep.bootmethod 2>/dev/null || echo unknown)"
 
-# Ensure /etc/rc.conf has clean unquoted values from /etc/rc.conf.thz
+# Ensure /etc/rc.conf has clean values from /etc/rc.conf.thz (strip any prior YESYES corruption)
 if [ -f /etc/rc.conf.thz ]; then
-    while IFS= read -r kv; do
-        clean_kv="$(echo "$kv" | tr -d '"\r')"
-        [ -z "$clean_kv" ] && continue
-        sysrc "$clean_kv" >> "$LOG_OUT" 2>&1 || true
-    done < /etc/rc.conf.thz
+    MANAGED_KEYS="$(tr -d '\r' < /etc/rc.conf.thz | sed -n 's/^\([A-Za-z0-9_]*\)=.*/\1/p' | paste -sd '|' -)"
+    if [ -f /etc/rc.conf ] && [ -n "$MANAGED_KEYS" ]; then
+        grep -vE "^(${MANAGED_KEYS})=" /etc/rc.conf | tr -d '\r' > /etc/rc.conf.tmp || true
+    else
+        : > /etc/rc.conf.tmp
+    fi
+    tr -d '\r' < /etc/rc.conf.thz >> /etc/rc.conf.tmp
+    mv /etc/rc.conf.tmp /etc/rc.conf
 fi
 
 # nuageinit runs before dbus/seatd/lightdm in FreeBSD rcorder; start them explicitly for verification
