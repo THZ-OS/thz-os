@@ -1,24 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/thz-abi",
-    "crates/thz-boot",
-    "crates/thz-kernel",
-    "crates/thz-wayland",
-    "crates/thz-userland",
-    "crates/thz-wasm",
     "crates/thz-mkimage",
-    "crates/thz-pkg",
-    "crates/thz-pkgbuild",
-    "crates/thz-win32",
-    "crates/thz-arch",
-    "crates/thz-forensics",
-    "crates/thz-re",
-    "crates/thz-lang",
-    "crates/thz-escpos",
-]
-exclude = [
-    "crates/thz-uefi",
 ]
 
 [workspace.package]
