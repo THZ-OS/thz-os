@@ -27,9 +27,7 @@ else
     echo 'console="vidconsole,comconsole"' > /boot/loader.conf
 fi
 
-echo "=== [03-core 3/4] Loading Linuxulator & installing core packages ==="
-kldload linux || true
-kldload linux64 || true
+echo "=== [03-core 3/4] Bootstrapping pkg and installing core packages ==="
 ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true
 pkg update -f
 
@@ -44,12 +42,18 @@ if [ -n "$PKGS" ]; then
     pkg install -y $PKGS
 fi
 
-echo "=== [03-core 4/4] Creating user 'thz' & bootstrapping Debian Linuxulator ==="
+echo "=== [03-core 4/4] Creating user 'thz' & configuring Linuxulator ==="
 if ! pw usershow thz >/dev/null 2>&1; then
     echo "thzbsd" | pw useradd thz -m -G wheel,video,operator -s /bin/sh -h 0
 fi
 echo "thzbsd" | pw usermod root -h 0
 
+service linux start 2>/dev/null || {
+    kldload linux_common || true
+    kldload linux || true
+    kldload linux64 || true
+}
+pkg install -y linux_base-rl9 || echo "[WARN] Skipping linux_base-rl9 (linux64.ko unavailable on current kernel)"
 /usr/local/sbin/thz-bootstrap-linux || echo "[WARN] Offline or mirror unreachable; run 'thz-bootstrap-linux' later."
 
 # Re-arm nuageinit for the next overlay stage (04-desktop)

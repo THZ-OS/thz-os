@@ -9,6 +9,5 @@ nmap
 tcpdump
 gdb
 
-# Linuxulator (Debian userland bootstrap + RHEL9 compat base)
+# Linuxulator (Debian userland bootstrap; linux_base-rl9 installed best-effort in 03-core.sh)
 debootstrap
-linux_base-rl9
