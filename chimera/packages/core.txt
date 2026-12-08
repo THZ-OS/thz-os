@@ -1,15 +1,13 @@
 # THZ-OS Chimera Edition — Core System Packages
 linux-lts
-chimera-repo-user
 networkmanager
 openssh
 chrony
-doas
+opendoas
 grub-x86_64-efi
 grub-i386-pc
 e2fsprogs
 dosfstools
-squashfs-tools
 git
 python
 curl
