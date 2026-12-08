@@ -13,11 +13,14 @@ fi
 chmod +x /usr/local/bin/thz-linux /usr/local/bin/thz-fetch /usr/local/bin/thz-update /usr/local/bin/thz-update-notifier /usr/local/bin/thz-installer-gui /usr/local/sbin/thz-bootstrap-linux /usr/local/sbin/thz-install-core /usr/local/sbin/thz-installer /usr/local/etc/rc.d/thz_gfx || true
 
 if [ -f /etc/rc.conf.thz ]; then
-    while IFS= read -r kv; do
-        clean_kv="$(echo "$kv" | tr -d '"\r')"
-        [ -z "$clean_kv" ] && continue
-        sysrc "$clean_kv"
-    done < /etc/rc.conf.thz
+    MANAGED_KEYS="$(tr -d '\r' < /etc/rc.conf.thz | sed -n 's/^\([A-Za-z0-9_]*\)=.*/\1/p' | paste -sd '|' -)"
+    if [ -f /etc/rc.conf ] && [ -n "$MANAGED_KEYS" ]; then
+        grep -vE "^(${MANAGED_KEYS})=" /etc/rc.conf | tr -d '\r' > /etc/rc.conf.tmp || true
+    else
+        : > /etc/rc.conf.tmp
+    fi
+    tr -d '\r' < /etc/rc.conf.thz >> /etc/rc.conf.tmp
+    mv /etc/rc.conf.tmp /etc/rc.conf
 fi
 if [ -f /boot/loader.conf.thz ]; then
     cp /boot/loader.conf.thz /boot/loader.conf
