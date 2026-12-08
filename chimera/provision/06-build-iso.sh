@@ -8,6 +8,12 @@ STAGE="/tmp/thz_chimera_iso"
 ROOT_TREE="$STAGE/rootfs"
 ISO_ROOT="$STAGE/iso"
 
+if ! command -v mksquashfs >/dev/null 2>&1 || ! command -v grub-mkrescue >/dev/null 2>&1 || ! command -v xorriso >/dev/null 2>&1; then
+    echo "=== [06-export-iso 0/3] Installing missing WSL2 ISO tools (squashfs-tools, grub, xorriso, mtools) ==="
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq squashfs-tools grub-common grub-pc-bin grub-efi-amd64-bin xorriso mtools
+fi
+
 echo "=== [06-export-iso 1/3] Preparing squashfs rootfs ==="
 rm -rf "$STAGE"
 mkdir -p "$ROOT_TREE" "$ISO_ROOT/live" "$ISO_ROOT/boot/grub"
