@@ -24,7 +24,7 @@ if [ -f /boot/loader.conf.thz ]; then
 fi
 
 echo "=== [04-desktop 2/4] Installing desktop, display manager & Cyber Dark theme packages ==="
-pkg update
+pkg update -r FreeBSD-ports
 
 PKGS=""
 while IFS= read -r line; do
@@ -34,10 +34,10 @@ done < "$PKG_LIST"
 
 if [ -n "$PKGS" ]; then
     # shellcheck disable=SC2086
-    pkg install -y $PKGS
+    pkg install -y -r FreeBSD-ports $PKGS
 fi
-pkg install -y gtk-arc-themes papirus-icon-theme noto-basic sudo libnotify || true
-pkg install -y py311-gobject3 || pkg install -y py312-gobject3 || true
+pkg install -y -r FreeBSD-ports gtk-arc-themes papirus-icon-theme noto-basic sudo libnotify || true
+pkg install -y -r FreeBSD-ports py311-gobject3 || pkg install -y -r FreeBSD-ports py312-gobject3 || true
 mkdir -p /usr/local/etc/sudoers.d
 echo "%wheel ALL=(ALL:ALL) ALL" > /usr/local/etc/sudoers.d/wheel
 chmod 0440 /usr/local/etc/sudoers.d/wheel
