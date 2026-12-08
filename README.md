@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/thz-os-logo.svg" width="140" alt="THZ-OS Logo" />
+</p>
+
 # THZ-OS (`THZ-BSD Native`)
 
 Distribuição desktop e workstation baseada em **FreeBSD 15.1-RELEASE (`amd64`)** + **Linuxulator**, com identidade visual **THZ-BSD Cyber Dark**, boot rápido com aceleração WHPX, instalador embutido **OpenZFS / UFS (GUI GTK3 + CLI `bsddialog`)**, servidor de atualização (`thz-update`) e pipeline modular em 7 estágios (`distro/`).
