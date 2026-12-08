@@ -10,7 +10,7 @@ echo "=== [04-desktop 1/4] Applying latest overlay, bootloader & fast-boot rc.co
 if [ -f "$SCRIPT_DIR/overlay.tar" ]; then
     tar -xf "$SCRIPT_DIR/overlay.tar" -C /
 fi
-chmod +x /usr/local/bin/thz-linux /usr/local/bin/thz-fetch /usr/local/sbin/thz-bootstrap-linux /usr/local/etc/rc.d/thz_gfx || true
+chmod +x /usr/local/bin/thz-linux /usr/local/bin/thz-fetch /usr/local/bin/thz-update /usr/local/bin/thz-update-notifier /usr/local/bin/thz-installer-gui /usr/local/sbin/thz-bootstrap-linux /usr/local/sbin/thz-install-core /usr/local/sbin/thz-installer /usr/local/etc/rc.d/thz_gfx || true
 
 if [ -f /etc/rc.conf.thz ]; then
     while IFS= read -r kv; do
@@ -36,7 +36,11 @@ if [ -n "$PKGS" ]; then
     # shellcheck disable=SC2086
     pkg install -y $PKGS
 fi
-pkg install -y gtk-arc-themes papirus-icon-theme noto-basic || true
+pkg install -y gtk-arc-themes papirus-icon-theme noto-basic sudo libnotify || true
+pkg install -y py311-gobject3 || pkg install -y py312-gobject3 || true
+mkdir -p /usr/local/etc/sudoers.d
+echo "%wheel ALL=(ALL:ALL) ALL" > /usr/local/etc/sudoers.d/wheel
+chmod 0440 /usr/local/etc/sudoers.d/wheel
 
 echo "=== [04-desktop 3/4] Configuring LightDM, GSettings Cyber Dark & MATE Terminal ==="
 GTK_THEME="Arc-Dark"

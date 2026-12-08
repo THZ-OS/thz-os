@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""THZ-BSD Native GUI Installer (GhostBSD-style OpenZFS Wizard in GTK3 Cyber Dark)."""
+import os
+import subprocess
+import threading
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib
+
+
+class ThzInstallerWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Install THZ-BSD Native (OpenZFS)")
+        self.set_default_size(680, 480)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_border_width(16)
+
+        vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.add(vbox)
+
+        header = Gtk.Label()
+        header.set_markup(
+            "<span size='x-large' weight='bold' foreground='#38bdf8'>THZ-BSD Native Installer</span>\n"
+            "<span size='small'>FreeBSD 15.1-RELEASE  •  OpenZFS Boot Environments  •  Cyber Dark</span>"
+        )
+        header.set_xalign(0)
+        vbox.pack_start(header, False, False, 4)
+
+        grid = Gtk.Grid(column_spacing=12, row_spacing=10)
+        vbox.pack_start(grid, False, False, 4)
+
+        # Target Disk
+        grid.attach(Gtk.Label(label="Target Disk:", xalign=0), 0, 0, 1, 1)
+        self.disk_combo = Gtk.ComboBoxText()
+        self._load_disks()
+        grid.attach(self.disk_combo, 1, 0, 1, 1)
+
+        # Filesystem
+        grid.attach(Gtk.Label(label="Filesystem:", xalign=0), 0, 1, 1, 1)
+        self.fs_combo = Gtk.ComboBoxText()
+        self.fs_combo.append("zfs", "OpenZFS (lz4 + Boot Environments — Recommended)")
+        self.fs_combo.append("ufs", "UFS2 (Classic FreeBSD)")
+        self.fs_combo.set_active(0)
+        grid.attach(self.fs_combo, 1, 1, 1, 1)
+
+        # Hostname
+        grid.attach(Gtk.Label(label="Hostname:", xalign=0), 0, 2, 1, 1)
+        self.host_entry = Gtk.Entry(text="thz-bsd")
+        grid.attach(self.host_entry, 1, 2, 1, 1)
+
+        # Username
+        grid.attach(Gtk.Label(label="Username:", xalign=0), 0, 3, 1, 1)
+        self.user_entry = Gtk.Entry(text="thz")
+        grid.attach(self.user_entry, 1, 3, 1, 1)
+
+        # Password
+        grid.attach(Gtk.Label(label="Password:", xalign=0), 0, 4, 1, 1)
+        self.pass_entry = Gtk.Entry(text="thzbsd")
+        self.pass_entry.set_visibility(False)
+        grid.attach(self.pass_entry, 1, 4, 1, 1)
+
+        # Log output
+        self.log_view = Gtk.TextView(editable=False, monospace=True)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_vexpand(True)
+        scroll.add(self.log_view)
+        vbox.pack_start(scroll, True, True, 4)
+
+        # Buttons
+        btn_box = Gtk.Box(spacing=10)
+        self.install_btn = Gtk.Button(label="Install THZ-BSD to Disk")
+        self.install_btn.get_style_context().add_class("suggested-action")
+        self.install_btn.connect("clicked", self.on_install)
+        btn_box.pack_end(self.install_btn, False, False, 0)
+        vbox.pack_end(btn_box, False, False, 0)
+
+    def _load_disks(self):
+        out = subprocess.check_output(
+            ["/usr/local/sbin/thz-install-core", "--list-disks"], text=True
+        )
+        for line in out.strip().splitlines():
+            parts = line.split("|")
+            if parts and parts[0]:
+                self.disk_combo.append(parts[0], f"/dev/{parts[0]} ({' - '.join(parts[1:])})")
+        self.disk_combo.set_active(0)
+
+    def _append_log(self, text):
+        buf = self.log_view.get_buffer()
+        buf.insert(buf.get_end_iter(), text)
+
+    def on_install(self, _btn):
+        disk = self.disk_combo.get_active_id()
+        if not disk:
+            return
+        dlg = Gtk.MessageDialog(
+            transient_for=self,
+            flags=0,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.OK_CANCEL,
+            text=f"Erase all data on /dev/{disk} and install THZ-BSD Native?",
+        )
+        resp = dlg.run()
+        dlg.destroy()
+        if resp != Gtk.ResponseType.OK:
+            return
+
+        self.install_btn.set_sensitive(False)
+        cmd = [
+            "sudo",
+            "/usr/local/sbin/thz-install-core",
+            "--disk", disk,
+            "--fs", self.fs_combo.get_active_id() or "zfs",
+            "--hostname", self.host_entry.get_text().strip() or "thz-bsd",
+            "--user", self.user_entry.get_text().strip() or "thz",
+            "--password", self.pass_entry.get_text() or "thzbsd",
+        ]
+        threading.Thread(target=self._run_install, args=(cmd,), daemon=True).start()
+
+    def _run_install(self, cmd):
+        proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
+        for line in proc.stdout:
+            GLib.idle_add(self._append_log, line)
+        rc = proc.wait()
+        GLib.idle_add(self._on_finished, rc)
+
+    def _on_finished(self, rc):
+        self.install_btn.set_sensitive(True)
+        if rc == 0:
+            self._append_log("\n[SUCCESS] Installation finished! You may reboot now.\n")
+        else:
+            self._append_log(f"\n[ERROR] Installer exited with code {rc}.\n")
+
+
+if __name__ == "__main__":
+    if os.geteuid() != 0 and subprocess.call(["which", "sudo"], stdout=subprocess.DEVNULL) == 0:
+        pass
+    win = ThzInstallerWindow()
+    win.connect("destroy", Gtk.main_quit)
+    win.show_all()
+    Gtk.main()
