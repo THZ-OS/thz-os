@@ -39,6 +39,8 @@ if (Test-Path $serialLog) { Remove-Item -Force $serialLog }
 
 $qemu = Find-DistroTool -Name "qemu-system-x86_64"
 $argsList = @(
+    "-accel", "whpx,kernel-irqchip=off",
+    "-accel", "tcg",
     "-m", "$MemoryMb",
     "-smp", "$Cpus",
     "-drive", "file=$BuilderQcow,format=qcow2,if=virtio",

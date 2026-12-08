@@ -7,23 +7,19 @@ monospace-font-name='DejaVu Sans Mono 10'
 
 [org.mate.Marco.general]
 theme='Arc-Dark'
-titlebar-font='DejaVu Sans Bold 10'
-compositing-manager=true
 
 [org.mate.background]
 picture-filename='/usr/local/share/backgrounds/thz-bsd/thz-cyber-dark.svg'
 picture-options='zoom'
-primary-color='#0b1120'
-secondary-color='#111c33'
+primary-color='#050914'
+secondary-color='#0f172a'
 
 [org.mate.terminal.profile:/org/mate/terminal/profiles/default/]
-visible-name='THZ Cyber Dark'
 use-theme-colors=false
-background-color='#0D1117'
-foreground-color='#E6EDF3'
-bold-color='#38BDF8'
+background-color='#0d1117'
+foreground-color='#e6edf3'
+bold-color='#38bdf8'
 bold-color-same-as-fg=false
 use-system-font=false
 font='DejaVu Sans Mono 11'
-scrollbar-position='hidden'
-palette='#0D1117:#F85149:#3FB950:#D29922:#38BDF8:#BC8CFF:#22D3EE:#B1BAC4:#484F58:#FF7B72:#56D364:#E3B341:#79C0FF:#D2A8FF:#56D4DD:#F0F6FC'
+palette='#0d1117:#f85149:#3fb950:#d29922:#58a6ff:#bc8cff:#39c5cf:#b1bac4:#6e7681:#ff7b72:#56d364:#e3b341:#79c0ff:#d2a8ff:#56d4dd:#f0f6fc'

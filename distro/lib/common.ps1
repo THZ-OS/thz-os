@@ -205,6 +205,8 @@ function Invoke-QemuStageVm {
     if (Test-Path $serialLog) { Remove-Item -Force $serialLog }
 
     $argsList = @(
+        "-accel", "whpx,kernel-irqchip=off",
+        "-accel", "tcg",
         "-m", "$MemoryMb",
         "-smp", "$Cpus",
         "-drive", "file=$DiskQcow2,format=qcow2,if=virtio",

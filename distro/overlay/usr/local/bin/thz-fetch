@@ -1,29 +1,21 @@
 #!/bin/sh
-# THZ-BSD Native system info banner
-
+# THZ-BSD Native system info banner (POSIX sh)
 CYAN='\033[1;36m'
-BLUE='\033[1;34m'
 WHITE='\033[1;37m'
 DIM='\033[0;37m'
 RESET='\033[0m'
 
-OS_NAME="THZ-BSD Native (FreeBSD $(uname -r))"
+OS_NAME="THZ-BSD Native 15.1-RELEASE (Cyber Dark)"
 KERNEL="$(uname -srm)"
-HOST="$(hostname)"
-UPTIME="$(uptime | sed 's/.*up \([^,]*\),.*/\1/' | xargs)"
-PKGS="$(pkg info -q 2>/dev/null | wc -l | tr -d ' ')"
-CPU_MODEL="$(sysctl -n hw.model 2>/dev/null | sed 's/  */ /g')"
-CPU_CORES="$(sysctl -n hw.ncpu 2>/dev/null || echo 1)"
-MEM_BYTES="$(sysctl -n hw.physmem 2>/dev/null || echo 0)"
-MEM_MB=$((MEM_BYTES / 1024 / 1024))
+UPTIME="$(uptime | sed 's/.*up \([^,]*\),.*/\1/')"
+SHELL_NAME="$(basename "${SHELL:-/bin/sh}")"
+MEM_PHYS="$(sysctl -n hw.physmem 2>/dev/null || echo 0)"
+MEM_MB="$((MEM_PHYS / 1024 / 1024))"
 
-printf "\n"
-printf "${CYAN}  ████████╗██╗  ██╗███████╗    ██████╗ ███████╗██████╗ ${RESET}  ${WHITE}%s${RESET}\n" "$HOST"
-printf "${CYAN}  ╚══██╔══╝██║  ██║╚══███╔╝    ██╔══██╗██╔════╝██╔══██╗${RESET}  ${DIM}──────────────────────────────${RESET}\n"
-printf "${CYAN}     ██║   ███████║  ███╔╝     ██████╔╝███████╗██║  ██║${RESET}  ${BLUE}OS:${RESET}     %s\n" "$OS_NAME"
-printf "${CYAN}     ██║   ██╔══██║ ███╔╝      ██╔══██╗╚════██║██║  ██║${RESET}  ${BLUE}Kernel:${RESET} %s\n" "$KERNEL"
-printf "${CYAN}     ██║   ██║  ██║███████╗    ██████╔╝███████║██████╔╝${RESET}  ${BLUE}DE:${RESET}     MATE (THZ Cyber Dark)\n"
-printf "${CYAN}     ╚═╝   ╚═╝  ╚═╝╚══════╝    ╚═════╝ ╚══════╝╚═════╝ ${RESET}  ${BLUE}Uptime:${RESET} %s | ${BLUE}Pkgs:${RESET} %s\n" "$UPTIME" "$PKGS"
-printf "                                                         ${BLUE}CPU:${RESET}    %s (%s cores)\n" "$CPU_MODEL" "$CPU_CORES"
-printf "                                                         ${BLUE}RAM:${RESET}    %s MiB\n" "$MEM_MB"
-printf "\n"
+printf "${CYAN}  _____ _   _ _____     ____  ____  ____  ${RESET}  ${WHITE}%s@%s${RESET}\n" "$(id -un)" "$(hostname -s)"
+printf "${CYAN} |_   _| | | |__  /    | __ )/ ___||  _ \\ ${RESET}  ${DIM}---------------------------${RESET}\n"
+printf "${CYAN}   | | | |_| | / / ____|  _ \\\\___ \\| | | |${RESET}  ${CYAN}OS:${RESET}     %s\n" "$OS_NAME"
+printf "${CYAN}   | | |  _  |/ /_|____| |_) |___) | |_| |${RESET}  ${CYAN}Kernel:${RESET} %s\n" "$KERNEL"
+printf "${CYAN}   |_| |_| |_/____|    |____/|____/|____/ ${RESET}  ${CYAN}Uptime:${RESET} %s\n" "$UPTIME"
+printf "                                            ${CYAN}Shell:${RESET}  %s\n" "$SHELL_NAME"
+printf "                                            ${CYAN}RAM:${RESET}    %s MiB\n\n" "$MEM_MB"
