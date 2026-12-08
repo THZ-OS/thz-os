@@ -1,0 +1,29 @@
+[org.mate.interface]
+gtk-theme='Arc-Dark'
+icon-theme='Papirus-Dark'
+font-name='DejaVu Sans 10'
+document-font-name='DejaVu Sans 10'
+monospace-font-name='DejaVu Sans Mono 10'
+
+[org.mate.Marco.general]
+theme='Arc-Dark'
+titlebar-font='DejaVu Sans Bold 10'
+compositing-manager=true
+
+[org.mate.background]
+picture-filename='/usr/local/share/backgrounds/thz-bsd/thz-cyber-dark.svg'
+picture-options='zoom'
+primary-color='#0b1120'
+secondary-color='#111c33'
+
+[org.mate.terminal.profile:/org/mate/terminal/profiles/default/]
+visible-name='THZ Cyber Dark'
+use-theme-colors=false
+background-color='#0D1117'
+foreground-color='#E6EDF3'
+bold-color='#38BDF8'
+bold-color-same-as-fg=false
+use-system-font=false
+font='DejaVu Sans Mono 11'
+scrollbar-position='hidden'
+palette='#0D1117:#F85149:#3FB950:#D29922:#38BDF8:#BC8CFF:#22D3EE:#B1BAC4:#484F58:#FF7B72:#56D364:#E3B341:#79C0FF:#D2A8FF:#56D4DD:#F0F6FC'

@@ -16,10 +16,11 @@ if (Test-StageSkip -Stage $Stage -ArtifactPath $OutQcow -Force:$Force) { exit 0 
 
 New-Qcow2Overlay -BackingFile $Backing -OutFile $OutQcow
 
-$runCmd = "[ -w /dev/ttyu0 ] && exec >/dev/ttyu0 2>&1; mkdir -p /mnt/thzseed && (umount /dev/cd0 2>/dev/null || true); if mount -t cd9660 /dev/cd0 /mnt/thzseed; then cp /mnt/thzseed/04-desktop.sh /tmp/04-desktop.sh && cp /mnt/thzseed/desktop.txt /tmp/desktop.txt && if sh /tmp/04-desktop.sh; then echo THZ_STAGE_OK; else echo THZ_STAGE_FAIL; fi; umount /mnt/thzseed 2>/dev/null || true; sync; sync; shutdown -p now; fi"
+$runCmd = "[ -w /dev/ttyu0 ] && exec >/dev/ttyu0 2>&1; mkdir -p /mnt/thzseed && (umount /dev/cd0 2>/dev/null || true); if mount -t cd9660 /dev/cd0 /mnt/thzseed; then cp /mnt/thzseed/04-desktop.sh /tmp/04-desktop.sh && cp /mnt/thzseed/desktop.txt /tmp/desktop.txt && cp /mnt/thzseed/overlay.tar /tmp/overlay.tar && if sh /tmp/04-desktop.sh; then echo THZ_STAGE_OK; else echo THZ_STAGE_FAIL; fi; umount /mnt/thzseed 2>/dev/null || true; sync; sync; shutdown -p now; fi"
 New-SeedIso -StageName $Stage `
     -RunCmd $runCmd `
     -CopyFiles @((Join-Path $p.ProvisionDir "04-desktop.sh"), (Join-Path $p.PackagesDir "desktop.txt")) `
+    -IncludeOverlay `
     -OutIso $SeedIso
 
 $serialLog = Join-Path $p.LogsDir "$Stage-serial.log"
