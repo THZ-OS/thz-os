@@ -1,0 +1,38 @@
+#!/bin/sh
+# THZ-OS Chimera Edition TUI Installer (dialog)
+set -eu
+
+if [ "$(id -u)" -ne 0 ]; then
+    exec doas "$0" "$@"
+fi
+
+dialog --backtitle "THZ-OS Chimera Installer" \
+    --title "Welcome to THZ-OS" \
+    --yesno "Install THZ-OS (Chimera Linux + FreeBSD Userland) to local disk?" 8 60 || exit 0
+
+DISK_ITEMS=""
+for row in $(/usr/local/sbin/thz-install-core --list-disks); do
+    dev="$(echo "$row" | cut -d'|' -f1)"
+    info="$(echo "$row" | cut -d'|' -f2- | tr ' ' '_')"
+    DISK_ITEMS="$DISK_ITEMS $dev $info"
+done
+[ -n "$DISK_ITEMS" ] || { dialog --msgbox "No target disks found." 6 40; exit 1; }
+
+# shellcheck disable=SC2086
+DISK=$(dialog --backtitle "THZ-OS Chimera Installer" --title "Target Disk" \
+    --menu "Select destination disk (ALL DATA WILL BE ERASED):" 15 65 6 \
+    $DISK_ITEMS 3>&1 1>&2 2>&3) || exit 0
+
+HOSTNAME=$(dialog --backtitle "THZ-OS Chimera Installer" --title "Hostname" \
+    --inputbox "Enter hostname:" 8 45 "thz-os" 3>&1 1>&2 2>&3) || exit 0
+
+USERNAME=$(dialog --backtitle "THZ-OS Chimera Installer" --title "User Account" \
+    --inputbox "Enter username:" 8 45 "thz" 3>&1 1>&2 2>&3) || exit 0
+
+PASSWORD=$(dialog --backtitle "THZ-OS Chimera Installer" --title "Password" \
+    --passwordbox "Enter password for '${USERNAME}' and root:" 8 50 3>&1 1>&2 2>&3) || exit 0
+[ -n "$PASSWORD" ] || PASSWORD="thzbsd"
+
+clear
+/usr/local/sbin/thz-install-core --disk "$DISK" --hostname "$HOSTNAME" --user "$USERNAME" --password "$PASSWORD"
+dialog --backtitle "THZ-OS Chimera Installer" --title "Complete" --yesno "Installation complete! Reboot now?" 7 50 && reboot || exit 0

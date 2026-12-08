@@ -2,33 +2,34 @@
   <img src="docs/assets/thz-os-logo.svg" width="140" alt="THZ-OS Logo" />
 </p>
 
-# THZ-OS (`THZ-BSD Native`)
+# THZ-OS
 
-Distribuição desktop e workstation baseada em **FreeBSD 15.1-RELEASE (`amd64`)** + **Linuxulator**, com identidade visual **THZ-BSD Cyber Dark**, boot rápido com aceleração WHPX, instalador embutido **OpenZFS / UFS (GUI GTK3 + CLI `bsddialog`)**, servidor de atualização (`thz-update`) e pipeline modular em 7 estágios (`distro/`).
+Sistema operacional desktop e workstation que une **Kernel Linux (`linux-lts`) + Userland FreeBSD + LLVM/Clang + `musl` + `dinit` + `apk` v3**, derivado do **Chimera Linux** com identidade visual **THZ-BSD Cyber Dark**.
 
 ## Ecossistema `THZ-OS`
 
-- **Distribuição Nativa (este repositório):** [`THZ-OS/thz-os`](https://github.com/THZ-OS/thz-os)
-- **Micro-OS WebAssembly & Bare-Metal UEFI:** [`THZ-OS/thz-wasm`](https://github.com/THZ-OS/thz-wasm) (branch `WASM-Main`, também preservada em `THZ-OS/thz-os` na branch `WASM-Main`)
-- **Ports & Mirror `pkg(8)`:** [`THZ-OS/thz-bsd-ports`](https://github.com/THZ-OS/thz-bsd-ports) (`https://thz-os.github.io/thz-bsd-ports/`)
+- **Edição Principal — Chimera Linux Base (`chimera/`):** Kernel Linux + Userland FreeBSD, `dinit`, `apk` v3, SDDM + XFCE4 Cyber Dark, `thz-fetch`, `thz-update` e instalador embutido GUI/CLI ([Manual Chimera](docs/manuals/THZ-OS-CHIMERA-MANUAL.md)).
+- **Linha FreeBSD 15.1 Native (`distro/`):** Edição baseada em FreeBSD 15.1-RELEASE + Linuxulator (`v0.1.0-alpha`, [Manual FreeBSD Native](docs/manuals/THZ-BSD-DISTRO-MANUAL.md)).
+- **Micro-OS WebAssembly & Bare-Metal UEFI:** [`THZ-OS/thz-wasm`](https://github.com/THZ-OS/thz-wasm) (branch `WASM-Main`, também preservada em `THZ-OS/thz-os`).
+- **Ports & Mirror `pkg(8)`:** [`THZ-OS/thz-bsd-ports`](https://github.com/THZ-OS/thz-bsd-ports).
 
-## Estrutura do Repositório
-
-- **`distro/`** — Pipeline multi-estágio (`thz-distro.ps1`), provisionadores POSIX (`provision/`), listas de pacotes (`packages/`), serviço gráfico `rc.d/thz_gfx`, bootloader Lua `loader(8)`, tema Cyber Dark, `thz-update` e instalador OpenZFS (`thz-install-core`, `thz-installer`, `thz-installer-gui`).
-- **`crates/thz-mkimage`** — Construtor em Rust puro de imagens FAT16, GPT e ISO 9660 (`--cidata` para seed ISO `nuageinit`).
-- **`docs/`** — Decisões arquiteturais ([`docs/adr/`](docs/adr/)), marcos ([`docs/milestones/`](docs/milestones/)), normas ([`docs/standards/`](docs/standards/)) e [Manual Operacional da Distro](docs/manuals/THZ-BSD-DISTRO-MANUAL.md).
-
-## Uso Rápido
+## Uso Rápido — THZ-OS (Chimera Edition)
 
 ```powershell
-# 1. Verificar dependências do host Windows
-.\distro\thz-distro.ps1 doctor
+# 1. Verificar dependências do host Windows + WSL2
+.\chimera\thz-chimera.ps1 doctor
 
 # 2. Construir todos os estágios (QCOW2, VDI, VMDK, VHDX + Live ISO)
-.\distro\thz-distro.ps1 build
+.\chimera\thz-chimera.ps1 build
 
-# 3. Executar no VirtualBox, QEMU ou Live ISO
-.\distro\thz-distro.ps1 run vbox
-.\distro\thz-distro.ps1 run qemu
-.\distro\thz-distro.ps1 run iso
+# 3. Executar no VirtualBox (padrão), QEMU ou Live ISO
+.\chimera\thz-chimera.ps1 run
+.\chimera\thz-chimera.ps1 run qemu
+.\chimera\thz-chimera.ps1 run iso
 ```
+
+## Documentação
+
+- **Decisões Arquiteturais (ADRs):** [`docs/adr/`](docs/adr/) (destaque para [ADR 0013 — Chimera Linux](docs/adr/0013-chimera-linux-base-derivation.md))
+- **Marcos Cronológicos:** [`docs/milestones/`](docs/milestones/)
+- **Manuais:** [`THZ-OS-CHIMERA-MANUAL.md`](docs/manuals/THZ-OS-CHIMERA-MANUAL.md) | [`THZ-BSD-DISTRO-MANUAL.md`](docs/manuals/THZ-BSD-DISTRO-MANUAL.md)

@@ -1,0 +1,77 @@
+#!/bin/sh
+# THZ-OS Chimera Edition Unified Disk Installer Core (GPT BIOS+UEFI + ext4 + GRUB2)
+set -eu
+
+if [ "${1:-}" = "--list-disks" ]; then
+    lsblk -dn -o NAME,SIZE,MODEL -e 7,11 2>/dev/null | awk '{name=$1; size=$2; $1=""; $2=""; sub(/^  */, ""); printf "%s|%s|%s\n", name, size, $0}'
+    exit 0
+fi
+
+DISK=""
+HOSTNAME="thz-os"
+USERNAME="thz"
+PASSWORD="thzbsd"
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --disk)     DISK="$2"; shift 2 ;;
+        --hostname) HOSTNAME="$2"; shift 2 ;;
+        --user)     USERNAME="$2"; shift 2 ;;
+        --password) PASSWORD="$2"; shift 2 ;;
+        *) echo "Unknown argument: $1" >&2; exit 1 ;;
+    esac
+done
+
+[ "$(id -u)" -eq 0 ] || { echo "ERROR: must run as root." >&2; exit 1; }
+[ -n "$DISK" ] && [ -b "/dev/$DISK" ] || { echo "ERROR: valid block device --disk is required (e.g. sda, vda, nvme0n1)." >&2; exit 1; }
+
+PART_PREFIX="/dev/${DISK}"
+case "$DISK" in nvme*|mmcblk*) PART_PREFIX="/dev/${DISK}p" ;; esac
+
+MNT="/mnt/thz_target"
+mkdir -p "$MNT"
+
+echo "=== [1/5] Partitioning /dev/${DISK} (GPT: BIOS boot + UEFI ESP + ext4 root) ==="
+parted -s "/dev/$DISK" mklabel gpt
+parted -s "/dev/$DISK" mkpart bios_grub 1MiB 3MiB
+parted -s "/dev/$DISK" set 1 bios_grub on
+parted -s "/dev/$DISK" mkpart ESP fat32 3MiB 263MiB
+parted -s "/dev/$DISK" set 2 esp on
+parted -s "/dev/$DISK" mkpart primary ext4 263MiB 100%
+
+mkfs.fat -F 32 -n THZEFI "${PART_PREFIX}2"
+mkfs.ext4 -F -L THZROOT "${PART_PREFIX}3"
+
+echo "=== [2/5] Mounting & cloning THZ-OS Chimera rootfs ==="
+mount "${PART_PREFIX}3" "$MNT"
+mkdir -p "$MNT/boot/efi"
+mount "${PART_PREFIX}2" "$MNT/boot/efi"
+
+tar -cpf - --one-file-system --exclude='./mnt/*' --exclude='./proc/*' --exclude='./sys/*' --exclude='./dev/*' --exclude='./run/*' --exclude='./tmp/*' -C / . | tar -xpf - -C "$MNT"
+mkdir -p "$MNT/dev" "$MNT/proc" "$MNT/sys" "$MNT/run" "$MNT/tmp"
+chmod 1777 "$MNT/tmp"
+
+echo "=== [3/5] Writing /etc/fstab, hostname & user '${USERNAME}' ==="
+ROOT_UUID="$(blkid -s UUID -o value "${PART_PREFIX}3")"
+EFI_UUID="$(blkid -s UUID -o value "${PART_PREFIX}2")"
+cat > "$MNT/etc/fstab" <<EOF
+UUID=${ROOT_UUID}  /          ext4  defaults,noatime  0 1
+UUID=${EFI_UUID}   /boot/efi  vfat  umask=0077        0 2
+EOF
+echo "$HOSTNAME" > "$MNT/etc/hostname"
+printf "%s:%s\n" "$USERNAME" "$PASSWORD" | chpasswd -R "$MNT"
+printf "root:%s\n" "$PASSWORD" | chpasswd -R "$MNT"
+
+echo "=== [4/5] Installing GRUB2 (BIOS + UEFI) ==="
+for fs in dev proc sys; do mount --bind "/$fs" "$MNT/$fs"; done
+chroot "$MNT" grub-install --target=i386-pc "/dev/$DISK" || true
+chroot "$MNT" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=THZ-OS --removable || true
+chroot "$MNT" update-grub || chroot "$MNT" grub-mkconfig -o /boot/grub/grub.cfg
+
+echo "=== [5/5] Unmounting target ==="
+for fs in sys proc dev; do umount "$MNT/$fs" 2>/dev/null || true; done
+umount "$MNT/boot/efi" 2>/dev/null || true
+umount "$MNT"
+sync
+
+echo "=== THZ-OS Chimera installation complete on /dev/${DISK}! ==="

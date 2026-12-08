@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""THZ-OS Chimera Edition GUI Installer (GTK3 Cyber Dark)."""
+import subprocess
+import threading
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib
+
+
+class ThzChimeraInstaller(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Install THZ-OS (Chimera Linux Edition)")
+        self.set_default_size(660, 460)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_border_width(16)
+
+        vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.add(vbox)
+
+        header = Gtk.Label()
+        header.set_markup(
+            "<span size='x-large' weight='bold' foreground='#38bdf8'>THZ-OS Chimera Installer</span>\n"
+            "<span size='small'>Linux Kernel + FreeBSD Userland  •  dinit  •  apk</span>"
+        )
+        header.set_xalign(0)
+        vbox.pack_start(header, False, False, 4)
+
+        grid = Gtk.Grid(column_spacing=12, row_spacing=10)
+        vbox.pack_start(grid, False, False, 4)
+
+        grid.attach(Gtk.Label(label="Target Disk:", xalign=0), 0, 0, 1, 1)
+        self.disk_combo = Gtk.ComboBoxText()
+        out = subprocess.check_output(["/usr/local/sbin/thz-install-core", "--list-disks"], text=True)
+        for line in out.strip().splitlines():
+            parts = line.split("|")
+            if parts and parts[0]:
+                self.disk_combo.append(parts[0], f"/dev/{parts[0]} ({' - '.join(parts[1:])})")
+        self.disk_combo.set_active(0)
+        grid.attach(self.disk_combo, 1, 0, 1, 1)
+
+        grid.attach(Gtk.Label(label="Hostname:", xalign=0), 0, 1, 1, 1)
+        self.host_entry = Gtk.Entry(text="thz-os")
+        grid.attach(self.host_entry, 1, 1, 1, 1)
+
+        grid.attach(Gtk.Label(label="Username:", xalign=0), 0, 2, 1, 1)
+        self.user_entry = Gtk.Entry(text="thz")
+        grid.attach(self.user_entry, 1, 2, 1, 1)
+
+        grid.attach(Gtk.Label(label="Password:", xalign=0), 0, 3, 1, 1)
+        self.pass_entry = Gtk.Entry(text="thzbsd")
+        self.pass_entry.set_visibility(False)
+        grid.attach(self.pass_entry, 1, 3, 1, 1)
+
+        self.log_view = Gtk.TextView(editable=False, monospace=True)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_vexpand(True)
+        scroll.add(self.log_view)
+        vbox.pack_start(scroll, True, True, 4)
+
+        btn_box = Gtk.Box(spacing=10)
+        self.install_btn = Gtk.Button(label="Install THZ-OS to Disk")
+        self.install_btn.get_style_context().add_class("suggested-action")
+        self.install_btn.connect("clicked", self.on_install)
+        btn_box.pack_end(self.install_btn, False, False, 0)
+        vbox.pack_end(btn_box, False, False, 0)
+
+    def _append_log(self, text):
+        buf = self.log_view.get_buffer()
+        buf.insert(buf.get_end_iter(), text)
+
+    def on_install(self, _btn):
+        disk = self.disk_combo.get_active_id()
+        if not disk:
+            return
+        self.install_btn.set_sensitive(False)
+        cmd = [
+            "doas", "/usr/local/sbin/thz-install-core",
+            "--disk", disk,
+            "--hostname", self.host_entry.get_text().strip() or "thz-os",
+            "--user", self.user_entry.get_text().strip() or "thz",
+            "--password", self.pass_entry.get_text() or "thzbsd",
+        ]
+        threading.Thread(target=self._run, args=(cmd,), daemon=True).start()
+
+    def _run(self, cmd):
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        for line in proc.stdout:
+            GLib.idle_add(self._append_log, line)
+        rc = proc.wait()
+        GLib.idle_add(self._done, rc)
+
+    def _done(self, rc):
+        self.install_btn.set_sensitive(True)
+        self._append_log("\n[SUCCESS] Installed!\n" if rc == 0 else f"\n[ERROR] Exit {rc}\n")
+
+
+if __name__ == "__main__":
+    win = ThzChimeraInstaller()
+    win.connect("destroy", Gtk.main_quit)
+    win.show_all()
+    Gtk.main()
