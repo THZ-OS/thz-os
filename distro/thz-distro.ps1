@@ -146,7 +146,7 @@ function Invoke-Run {
             if (-not (Test-Path $disk)) { throw "Disk not found: $disk. Run 'build' first." }
             $qemu = Find-DistroTool -Name "qemu-system-x86_64"
             $argsList = @(
-                "-accel", "whpx,kernel-irqchip=off", "-accel", "tcg",
+                "-accel", "tcg",
                 "-m", "$MemoryMb", "-smp", "$Cpus",
                 "-drive", "file=$disk,format=qcow2,if=virtio",
                 "-netdev", "user,id=net0", "-device", "virtio-net-pci,netdev=net0",
@@ -160,7 +160,7 @@ function Invoke-Run {
             if (-not (Test-Path $iso)) { throw "Live ISO not found: $iso. Run 'build' or 'stage 07-export-iso' first." }
             $qemu = Find-DistroTool -Name "qemu-system-x86_64"
             $argsList = @(
-                "-accel", "whpx,kernel-irqchip=off", "-accel", "tcg",
+                "-accel", "tcg",
                 "-m", "$MemoryMb", "-smp", "$Cpus",
                 "-cdrom", "$iso", "-boot", "d",
                 "-netdev", "user,id=net0", "-device", "virtio-net-pci,netdev=net0",
