@@ -3,7 +3,7 @@
 set -eu
 
 REPO_CONF="/usr/local/etc/pkg/repos/THZ-BSD.conf"
-MANIFEST_URL="https://lucasmrthomaz.github.io/thz-bsd-ports/FreeBSD:15:amd64/release-manifest.json"
+MANIFEST_URL="https://thz-os.github.io/thz-bsd-ports/FreeBSD:15:amd64/release-manifest.json"
 CMD="${1:-status}"
 
 require_root() {

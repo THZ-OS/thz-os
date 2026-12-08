@@ -15,7 +15,7 @@ Para elevar o **THZ-BSD Native** ao nível de distribuições como FreeBSD e Gho
 
 1. **Modelo Overlay + Repositório Dedicado (`thz-bsd-ports`):**
    - Os 35.000+ pacotes base continuam vindo dos mirrors oficiais do FreeBSD 15.1-RELEASE.
-   - Os pacotes próprios e metadados da distro ficam no repositório público [`thz-bsd-ports`](https://github.com/lucasmrthomaz/thz-bsd-ports), compilados via **GitHub Actions (`vmactions/freebsd-vm`)** e servidos via **GitHub Pages** (`https://lucasmrthomaz.github.io/thz-bsd-ports/${ABI}/stable`).
+   - Os pacotes próprios e metadados da distro ficam no repositório público [`thz-bsd-ports`](https://github.com/THZ-OS/thz-bsd-ports), compilados via **GitHub Actions (`vmactions/freebsd-vm`)** e servidos via **GitHub Pages** (`https://thz-os.github.io/thz-bsd-ports/${ABI}/stable`).
    - Configurado no cliente via `/usr/local/etc/pkg/repos/THZ-BSD.conf` (`priority: 100`).
 
 2. **Servidor de Atualização Unificado (`thz-update` + `thz-update-notifier`):**

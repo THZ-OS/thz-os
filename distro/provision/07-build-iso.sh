@@ -10,15 +10,19 @@ OUT_ISO="/tmp/thz-bsd-native-amd64-live.iso"
 
 echo "=== [07-export-iso 1/5] Locating target system partition ==="
 SRC_DEV=""
-for cand in /dev/vtbd1p4 /dev/vtbd1p3 /dev/vtbd1s1a /dev/vtbd1p2; do
-    if [ -e "$cand" ]; then
-        if fstyp "$cand" 2>/dev/null | grep -q ufs; then
-            SRC_DEV="$cand"
-            break
-        fi
+for cand in /dev/vtbd1p* /dev/vtbd1s* /dev/ada1p* /dev/ada1s*; do
+    [ -e "$cand" ] || continue
+    if fstyp "$cand" 2>/dev/null | grep -q ufs; then
+        SRC_DEV="$cand"
+        break
     fi
 done
-[ -n "$SRC_DEV" ] || { echo "ERROR: Could not locate UFS root partition on /dev/vtbd1"; exit 1; }
+if [ -z "$SRC_DEV" ]; then
+    echo "ERROR: Could not locate UFS root partition on /dev/vtbd1"
+    gpart show vtbd1 2>&1 || true
+    ls -la /dev/vtbd1* 2>&1 || true
+    exit 1
+fi
 echo "Found UFS root partition: $SRC_DEV"
 
 mkdir -p "$SRC_MNT" "$STAGE_DIR"
