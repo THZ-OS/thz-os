@@ -26,16 +26,24 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "=== [02-rootfs 2/5] Installing core & desktop packages via apk ==="
-PKGS=""
-for f in "$CORE_LIST" "$DESK_LIST"; do
-    while IFS= read -r line; do
-        clean="$(echo "$line" | sed 's/#.*//' | tr -d ' \t\r')"
-        [ -n "$clean" ] && PKGS="$PKGS $clean"
-    done < "$f"
-done
+echo "=== [02-rootfs 2/5] Upgrading base & enabling chimera-repo-user via apk ==="
+chroot "$WORK_ROOT" /bin/sh -c "apk update && apk upgrade && apk add chimera-repo-user && apk update"
 
-chroot "$WORK_ROOT" /bin/sh -c "apk update && apk add $PKGS"
+CORE_PKGS=""
+while IFS= read -r line; do
+    clean="$(echo "$line" | sed 's/#.*//' | tr -d ' \t\r')"
+    [ -n "$clean" ] && CORE_PKGS="$CORE_PKGS $clean"
+done < "$CORE_LIST"
+
+DESK_PKGS=""
+while IFS= read -r line; do
+    clean="$(echo "$line" | sed 's/#.*//' | tr -d ' \t\r')"
+    [ -n "$clean" ] && DESK_PKGS="$DESK_PKGS $clean"
+done < "$DESK_LIST"
+
+echo "=== [02-rootfs 2b/5] Installing core & desktop packages ==="
+chroot "$WORK_ROOT" /bin/sh -c "apk add $CORE_PKGS $DESK_PKGS"
+chroot "$WORK_ROOT" /bin/sh -c "apk add arc-theme || true"
 
 echo "=== [02-rootfs 3/5] Applying THZ-OS Cyber Dark overlay ==="
 tar -xf "$OVERLAY_TAR" -C "$WORK_ROOT"

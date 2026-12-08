@@ -6,7 +6,6 @@ sddm
 pipewire
 fonts-dejavu-ttf
 papirus-icon-theme
-arc-theme
 libnotify
 python-gobject
 gtk+3
