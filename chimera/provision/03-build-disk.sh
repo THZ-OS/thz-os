@@ -7,6 +7,12 @@ RAW_IMG="$2"
 SIZE_GB="${3:-16}"
 MNT="/mnt/thz_chimera_disk"
 
+if ! command -v parted >/dev/null 2>&1 || ! command -v mkfs.fat >/dev/null 2>&1 || ! command -v mkfs.ext4 >/dev/null 2>&1; then
+    echo "=== [03-disk-image 0/4] Installing missing WSL2 disk tools (parted, dosfstools, e2fsprogs) ==="
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq parted dosfstools e2fsprogs
+fi
+
 echo "=== [03-disk-image 1/4] Creating ${SIZE_GB}G GPT raw disk image ==="
 rm -f "$RAW_IMG"
 truncate -s "${SIZE_GB}G" "$RAW_IMG"
