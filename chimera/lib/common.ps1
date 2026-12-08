@@ -145,7 +145,13 @@ function Invoke-WslRootScript {
     $wslScript = ConvertTo-WslPath $tmpSh
     $escapedArgs = ($ScriptArgs | ForEach-Object { "'$_'" }) -join " "
     Write-StageBanner -Stage $StageName -Message "Executing WSL2 root script: $wslScript"
-    & $wsl -u root sh -c "sh '$wslScript' $escapedArgs" 2>&1 | Tee-Object -FilePath $logFile | Out-Host
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $wsl -u root sh -c "sh '$wslScript' $escapedArgs" 2>&1 | Tee-Object -FilePath $logFile | Out-Host
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
     if ($LASTEXITCODE -ne 0) {
         throw "WSL2 script failed with exit code $LASTEXITCODE during stage $StageName. See $logFile"
     }

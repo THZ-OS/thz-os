@@ -12,7 +12,7 @@ OUT_TAR="$6"
 echo "=== [02-rootfs 1/5] Extracting Chimera Linux ROOTFS ==="
 rm -rf "$WORK_ROOT"
 mkdir -p "$WORK_ROOT"
-tar -xzpf "$ROOTFS_TAR" -C "$WORK_ROOT"
+tar --warning=no-unknown-keyword -xzpf "$ROOTFS_TAR" -C "$WORK_ROOT"
 
 cp /etc/resolv.conf "$WORK_ROOT/etc/resolv.conf"
 mount --bind /dev "$WORK_ROOT/dev"
