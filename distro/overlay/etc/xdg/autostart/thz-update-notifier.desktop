@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=THZ-BSD Update Notifier
+Comment=Check for THZ-BSD Native package and base updates
+Exec=/usr/local/bin/thz-update-notifier
+OnlyShowIn=MATE;
+X-MATE-Autostart-enabled=true

@@ -1,0 +1,77 @@
+#!/bin/sh
+# THZ-BSD Native Unified Updater (pkg + pkgbase + OpenZFS bectl Boot Environments)
+set -eu
+
+REPO_CONF="/usr/local/etc/pkg/repos/THZ-BSD.conf"
+MANIFEST_URL="https://thz-os.github.io/thz-bsd-ports/FreeBSD:15:amd64/release-manifest.json"
+CMD="${1:-status}"
+
+require_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        echo "Please run as root (e.g. sudo thz-update $CMD)" >&2
+        exit 1
+    fi
+}
+
+is_zfs_root() {
+    df -T / 2>/dev/null | awk 'NR==2 {print $2}' | grep -qx "zfs"
+}
+
+case "$CMD" in
+    status)
+        echo "=== THZ-BSD Update Status ==="
+        if [ -f /usr/local/etc/thz-release ]; then
+            cat /usr/local/etc/thz-release
+        else
+            echo "THZ_DISTRO=\"THZ-BSD Native\""
+            echo "THZ_BASE=\"FreeBSD $(uname -r)\""
+        fi
+        if [ -f "$REPO_CONF" ]; then
+            grep -E 'url:' "$REPO_CONF" || true
+        fi
+        if is_zfs_root && command -v bectl >/dev/null 2>&1; then
+            echo "--- OpenZFS Boot Environments ---"
+            bectl list || true
+        fi
+        ;;
+    check)
+        echo "Checking THZ-BSD & FreeBSD package updates..."
+        pkg update -q || true
+        pkg upgrade -n || true
+        if command -v fetch >/dev/null 2>&1; then
+            echo "--- Remote Manifest ---"
+            fetch -qo - "$MANIFEST_URL" 2>/dev/null || echo "(Offline or manifest not yet published)"
+            echo ""
+        fi
+        ;;
+    upgrade)
+        require_root
+        if is_zfs_root && command -v bectl >/dev/null 2>&1; then
+            BE_NAME="thz-pre-update-$(date +%Y%m%d-%H%M%S)"
+            echo "Creating OpenZFS Boot Environment snapshot: $BE_NAME"
+            bectl create "$BE_NAME" || echo "[WARN] Could not create BE snapshot; continuing."
+        fi
+        pkg update
+        pkg upgrade -y
+        echo "=== THZ-BSD update complete! ==="
+        ;;
+    channel)
+        require_root
+        CH="${2:-}"
+        case "$CH" in
+            stable|rolling)
+                sed -i '' "s|/stable\"|/${CH}\"|g; s|/rolling\"|/${CH}\"|g" "$REPO_CONF"
+                echo "Switched THZ-BSD update channel to '${CH}'."
+                pkg update -f || true
+                ;;
+            *)
+                echo "Usage: thz-update channel <stable|rolling>" >&2
+                exit 1
+                ;;
+        esac
+        ;;
+    *)
+        echo "Usage: thz-update <status|check|upgrade|channel <stable|rolling>>"
+        exit 1
+        ;;
+esac

@@ -1,0 +1,11 @@
+# THZ-BSD Native Bootloader & Fast-Boot Configuration
+console="vidconsole,comconsole"
+loader_brand="thz"
+loader_logo="thz"
+loader_color="YES"
+autoboot_delay="2"
+boot_mute="YES"
+kern.cam.boot_delay="0"
+hw.usb.no_boot_wait="1"
+hint.fdc.0.disabled="1"
+hint.ppc.0.disabled="1"

@@ -1,4 +1,4 @@
-name: THZ-BSD CI
+name: THZ-OS Native CI
 
 on:
   push:
@@ -7,33 +7,12 @@ on:
     branches: [main]
 
 jobs:
-  rust-and-images:
+  rust-mkimage:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown,x86_64-unknown-uefi
-      - name: Run workspace unit and integration tests
+      - name: Run thz-mkimage tests
         run: cargo test --workspace
-      - name: Build WASM OS image
-        run: |
-          cargo build --release --target wasm32-unknown-unknown -p thz-wasm
-          mkdir -p web/public
-          cp target/wasm32-unknown-unknown/release/thz_wasm.wasm web/public/thz_wasm.wasm
-      - name: Build Bare-Metal UEFI EFI and ISO/USB images
-        run: |
-          cargo build --release --target x86_64-unknown-uefi --manifest-path crates/thz-uefi/Cargo.toml
-          mkdir -p dist
-          cargo run --release -p thz-mkimage -- --efi crates/thz-uefi/target/x86_64-unknown-uefi/release/thz-uefi.efi --out-dir dist
-      - name: Build Browser VMM Frontend
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: |
-          cd web
-          pnpm install --frozen-lockfile
-          pnpm build
+      - name: Build thz-mkimage release
+        run: cargo build --release -p thz-mkimage
