@@ -2,7 +2,6 @@
 gtk-theme='Arc-Dark'
 icon-theme='Papirus-Dark'
 font-name='DejaVu Sans 10'
-document-font-name='DejaVu Sans 10'
 monospace-font-name='DejaVu Sans Mono 10'
 
 [org.mate.Marco.general]
@@ -12,14 +11,4 @@ theme='Arc-Dark'
 picture-filename='/usr/local/share/backgrounds/thz-bsd/thz-cyber-dark.svg'
 picture-options='zoom'
 primary-color='#050914'
-secondary-color='#0f172a'
-
-[org.mate.terminal.profile:/org/mate/terminal/profiles/default/]
-use-theme-colors=false
-background-color='#0d1117'
-foreground-color='#e6edf3'
-bold-color='#38bdf8'
-bold-color-same-as-fg=false
-use-system-font=false
-font='DejaVu Sans Mono 11'
-palette='#0d1117:#f85149:#3fb950:#d29922:#58a6ff:#bc8cff:#39c5cf:#b1bac4:#6e7681:#ff7b72:#56d364:#e3b341:#79c0ff:#d2a8ff:#56d4dd:#f0f6fc'
+secondary-color='#0b1326'

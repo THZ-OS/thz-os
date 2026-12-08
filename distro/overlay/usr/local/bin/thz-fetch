@@ -1,21 +1,27 @@
 #!/bin/sh
-# THZ-BSD Native system info banner (POSIX sh)
+# THZ-BSD Native system info banner (Cyber Dark)
+set -u
+
 CYAN='\033[1;36m'
+DIM='\033[0;36m'
 WHITE='\033[1;37m'
-DIM='\033[0;37m'
 RESET='\033[0m'
 
-OS_NAME="THZ-BSD Native 15.1-RELEASE (Cyber Dark)"
+OS_NAME="THZ-BSD Native (FreeBSD $(uname -r))"
+HOST_NAME="$(hostname -s 2>/dev/null || echo thz-bsd)"
 KERNEL="$(uname -srm)"
-UPTIME="$(uptime | sed 's/.*up \([^,]*\),.*/\1/')"
-SHELL_NAME="$(basename "${SHELL:-/bin/sh}")"
-MEM_PHYS="$(sysctl -n hw.physmem 2>/dev/null || echo 0)"
-MEM_MB="$((MEM_PHYS / 1024 / 1024))"
+UPTIME="$(uptime | sed 's/.*up \([^,]*\),.*/\1/' | xargs 2>/dev/null || echo up)"
+SHELL_NAME="${SHELL##*/}"
+MEM_TOTAL_MB="$(($(sysctl -n hw.physmem 2>/dev/null || echo 0) / 1024 / 1024))"
+PKGS_COUNT="$(pkg info -q 2>/dev/null | wc -l | tr -d ' ')"
 
-printf "${CYAN}  _____ _   _ _____     ____  ____  ____  ${RESET}  ${WHITE}%s@%s${RESET}\n" "$(id -un)" "$(hostname -s)"
-printf "${CYAN} |_   _| | | |__  /    | __ )/ ___||  _ \\ ${RESET}  ${DIM}---------------------------${RESET}\n"
-printf "${CYAN}   | | | |_| | / / ____|  _ \\\\___ \\| | | |${RESET}  ${CYAN}OS:${RESET}     %s\n" "$OS_NAME"
-printf "${CYAN}   | | |  _  |/ /_|____| |_) |___) | |_| |${RESET}  ${CYAN}Kernel:${RESET} %s\n" "$KERNEL"
-printf "${CYAN}   |_| |_| |_/____|    |____/|____/|____/ ${RESET}  ${CYAN}Uptime:${RESET} %s\n" "$UPTIME"
-printf "                                            ${CYAN}Shell:${RESET}  %s\n" "$SHELL_NAME"
-printf "                                            ${CYAN}RAM:${RESET}    %s MiB\n\n" "$MEM_MB"
+printf "${CYAN}      /\\      ${WHITE}%s@%s${RESET}\n" "${USER:-thz}" "$HOST_NAME"
+printf "${CYAN}     /  \\     ${DIM}---------------------------${RESET}\n"
+printf "${CYAN}    / /\\ \\    ${CYAN}OS:${RESET}      %s\n" "$OS_NAME"
+printf "${CYAN}   / /  \\ \\   ${CYAN}Kernel:${RESET}  %s\n" "$KERNEL"
+printf "${CYAN}  / / THZ\\ \\  ${CYAN}Uptime:${RESET}  %s\n" "$UPTIME"
+printf "${CYAN}  \\ \\ BSD/ /  ${CYAN}Shell:${RESET}   %s\n" "$SHELL_NAME"
+printf "${CYAN}   \\ \\  / /   ${CYAN}Memory:${RESET}  %s MiB\n" "$MEM_TOTAL_MB"
+printf "${CYAN}    \\ \\/ /    ${CYAN}Pkgs:${RESET}    %s\n" "$PKGS_COUNT"
+printf "${CYAN}     \\  /     ${DIM}Theme: Cyber Dark (Arc-Dark / Papirus-Dark)${RESET}\n"
+printf "${CYAN}      \\/      ${RESET}\n\n"
