@@ -19,6 +19,7 @@ if [ -n "$PKGS" ]; then
     # shellcheck disable=SC2086
     pkg install -y $PKGS
 fi
+pkg install -y noto-basic || true
 
 echo "=== [04-desktop 2/3] Configuring LightDM & MATE session ==="
 if [ -f /usr/local/etc/lightdm/lightdm.conf ]; then

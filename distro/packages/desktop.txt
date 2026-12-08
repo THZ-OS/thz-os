@@ -29,4 +29,3 @@ gtk4
 # Fonts & Keyboard
 xkeyboard-config
 dejavu
-noto-lite
