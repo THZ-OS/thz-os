@@ -204,9 +204,13 @@ function Invoke-QemuStageVm {
     $serialLog = Join-Path $p.LogsDir "$StageName-serial.log"
     if (Test-Path $serialLog) { Remove-Item -Force $serialLog }
 
-    $argsList = @(
-        "-accel", "whpx,kernel-irqchip=off",
-        "-accel", "tcg",
+    $accelArgs = if ($WithGraphics) {
+        @("-accel", "tcg")
+    } else {
+        @("-accel", "whpx,kernel-irqchip=off", "-accel", "tcg")
+    }
+
+    $argsList = $accelArgs + @(
         "-m", "$MemoryMb",
         "-smp", "$Cpus",
         "-drive", "file=$DiskQcow2,format=qcow2,if=virtio",
