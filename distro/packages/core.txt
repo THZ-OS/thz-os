@@ -1,0 +1,14 @@
+# THZ-BSD Native Core Packages (Stage 03-core)
+# Dev, Reverse Engineering & Blue/Red Team Forensics
+git
+rust
+python3
+radare2
+sleuthkit
+nmap
+tcpdump
+gdb
+
+# Linuxulator (Debian userland bootstrap + RHEL9 compat base)
+debootstrap
+linux_base-rl9

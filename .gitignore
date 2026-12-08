@@ -3,6 +3,8 @@ target/
 crates/thz-uefi/target/
 dist/
 distro/cache/
+distro/build/
+distro/logs/
 .thz-tools/
 Cargo.lock
 

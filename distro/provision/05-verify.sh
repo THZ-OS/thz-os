@@ -1,0 +1,62 @@
+#!/bin/sh
+# Stage 05-verify: Automated GUI & LightDM verification inside guest
+set -eu
+
+LOG_OUT="/tmp/thz-verify.log"
+: > "$LOG_OUT"
+
+log() {
+    echo "$*" | tee -a "$LOG_OUT"
+}
+
+log "=== THZ-BSD Native Verification Started: $(date) ==="
+log "Boot method: $(sysctl -n machdep.bootmethod 2>/dev/null || echo unknown)"
+
+# Wait up to 45s for LightDM + Xorg + Greeter to come up
+WAIT=0
+PASS=0
+while [ "$WAIT" -lt 45 ]; do
+    DBUS_OK=0
+    SEATD_OK=0
+    LIGHTDM_OK=0
+    XORG_OK=0
+    GREETER_OK=0
+
+    pgrep -x dbus-daemon >/dev/null 2>&1 && DBUS_OK=1
+    pgrep -x seatd >/dev/null 2>&1 && SEATD_OK=1
+    pgrep -x lightdm >/dev/null 2>&1 && LIGHTDM_OK=1
+    pgrep -x Xorg >/dev/null 2>&1 && XORG_OK=1
+    pgrep -f lightdm-gtk-greeter >/dev/null 2>&1 && GREETER_OK=1
+
+    if [ "$DBUS_OK" -eq 1 ] && [ "$SEATD_OK" -eq 1 ] && [ "$LIGHTDM_OK" -eq 1 ] && [ "$XORG_OK" -eq 1 ] && [ "$GREETER_OK" -eq 1 ]; then
+        PASS=1
+        break
+    fi
+    sleep 3
+    WAIT=$((WAIT + 3))
+done
+
+log "Checks after ${WAIT}s: dbus=$DBUS_OK seatd=$SEATD_OK lightdm=$LIGHTDM_OK Xorg=$XORG_OK greeter=$GREETER_OK"
+if [ -f /usr/local/etc/X11/xorg.conf.d/10-thz-video.conf ]; then
+    log "--- 10-thz-video.conf ---"
+    cat /usr/local/etc/X11/xorg.conf.d/10-thz-video.conf >> "$LOG_OUT"
+fi
+
+if [ "$PASS" -eq 1 ]; then
+    log "THZ_VERIFY_PASS"
+else
+    log "THZ_VERIFY_FAIL"
+    log "--- ps aux ---"
+    ps aux >> "$LOG_OUT" 2>&1 || true
+    if [ -f /var/log/lightdm/lightdm.log ]; then
+        log "--- /var/log/lightdm/lightdm.log ---"
+        tail -n 60 /var/log/lightdm/lightdm.log >> "$LOG_OUT" 2>&1 || true
+    fi
+    if [ -f /var/log/Xorg.0.log ]; then
+        log "--- /var/log/Xorg.0.log ---"
+        tail -n 60 /var/log/Xorg.0.log >> "$LOG_OUT" 2>&1 || true
+    fi
+fi
+
+# Print to serial console so host captures it reliably
+cat "$LOG_OUT" > /dev/ttyu0 2>/dev/null || cat "$LOG_OUT"
