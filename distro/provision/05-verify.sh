@@ -13,7 +13,19 @@ log() {
 log "=== THZ-BSD Native Verification Started: $(date) ==="
 log "Boot method: $(sysctl -n machdep.bootmethod 2>/dev/null || echo unknown)"
 
-# nuageinit runs before lightdm in FreeBSD rcorder; start lightdm explicitly for verification
+# Ensure /etc/rc.conf has clean unquoted values from /etc/rc.conf.thz
+if [ -f /etc/rc.conf.thz ]; then
+    while IFS= read -r kv; do
+        clean_kv="$(echo "$kv" | tr -d '"\r')"
+        [ -z "$clean_kv" ] && continue
+        sysrc "$clean_kv" >> "$LOG_OUT" 2>&1 || true
+    done < /etc/rc.conf.thz
+fi
+
+# nuageinit runs before dbus/seatd/lightdm in FreeBSD rcorder; start them explicitly for verification
+pgrep -x dbus-daemon >/dev/null 2>&1 || service dbus start >> "$LOG_OUT" 2>&1 || true
+pgrep -x seatd >/dev/null 2>&1 || service seatd start >> "$LOG_OUT" 2>&1 || true
+service thz_gfx start >> "$LOG_OUT" 2>&1 || true
 if ! pgrep -x lightdm >/dev/null 2>&1; then
     log "Starting lightdm service for verification..."
     service lightdm start >> "$LOG_OUT" 2>&1 || true

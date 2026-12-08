@@ -14,7 +14,7 @@ chmod +x /usr/local/bin/thz-linux /usr/local/sbin/thz-bootstrap-linux /usr/local
 
 echo "=== [03-core 2/4] Merging rc.conf.thz & loader.conf ==="
 while IFS= read -r kv; do
-    clean_kv="$(echo "$kv" | tr -d '\r')"
+    clean_kv="$(echo "$kv" | tr -d '"\r')"
     [ -z "$clean_kv" ] && continue
     sysrc "$clean_kv"
 done < /etc/rc.conf.thz
