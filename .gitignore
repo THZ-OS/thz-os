@@ -1,5 +1,8 @@
 # Target & Build Artifacts
 target/
+crates/thz-uefi/target/
+dist/
+.thz-tools/
 Cargo.lock
 
 # Web / Node

@@ -1,0 +1,9 @@
+[package]
+name = "thz-kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+thz-abi = { path = "../thz-abi" }
+thz-arch = { path = "../thz-arch" }

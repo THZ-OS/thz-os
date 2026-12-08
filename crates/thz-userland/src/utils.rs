@@ -1,0 +1,1033 @@
+//! POSIX / BSD userland utilities operating on `Kernel`.
+
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use thz_abi::Syscall;
+use thz_kernel::{Kernel, NodeKind, Signal, Vfs};
+
+use crate::manpages::get_manpage;
+use crate::shell::{ShellAction, ShellSession};
+
+pub fn run_utility(
+    cmd: &str,
+    args: &[String],
+    stdin: &str,
+    kernel: &mut Kernel,
+    session: &mut ShellSession,
+) -> (i32, String, String, Option<ShellAction>) {
+    let ts = kernel.epoch_secs() * 1000;
+    match cmd {
+        "echo" => {
+            let mut no_nl = false;
+            let mut start = 0;
+            if args.first().map(|s| s.as_str()) == Some("-n") {
+                no_nl = true;
+                start = 1;
+            }
+            let joined = args[start..].join(" ");
+            let out = if no_nl { joined } else { format!("{}\n", joined) };
+            (0, out, String::new(), None)
+        }
+        "pwd" => (0, format!("{}\n", session.cwd), String::new(), None),
+        "cd" => {
+            let target = args
+                .first()
+                .map(|s| s.as_str())
+                .unwrap_or_else(|| session.env.get("HOME").map(|s| s.as_str()).unwrap_or("/home/root"));
+            let abs = Vfs::normalize_path(&session.cwd, target);
+            match kernel.vfs.stat(&abs) {
+                Ok(st) if st.kind == NodeKind::Directory => {
+                    session.cwd = abs.clone();
+                    session.env.insert("PWD".into(), abs);
+                    (0, String::new(), String::new(), None)
+                }
+                Ok(_) => (1, String::new(), format!("cd: {}: Not a directory\n", target), None),
+                Err(e) => (1, String::new(), format!("cd: {}: {}\n", target, e), None),
+            }
+        }
+        "ls" => {
+            kernel.record_syscall(Syscall::Getdents);
+            let mut long = false;
+            let mut all = false;
+            let mut paths = Vec::new();
+            for a in args {
+                if a.starts_with('-') && a.len() > 1 {
+                    for c in a[1..].chars() {
+                        match c {
+                            'l' => long = true,
+                            'a' => all = true,
+                            _ => {}
+                        }
+                    }
+                } else {
+                    paths.push(a.clone());
+                }
+            }
+            if paths.is_empty() {
+                paths.push(".".into());
+            }
+            let mut out = String::new();
+            let mut err = String::new();
+            let mut code = 0;
+            for p in paths {
+                let abs = Vfs::normalize_path(&session.cwd, &p);
+                match kernel.vfs.stat(&abs) {
+                    Ok(st) if st.kind == NodeKind::Directory => {
+                        match kernel.vfs.readdir(&abs) {
+                            Ok(entries) => {
+                                if all {
+                                    if long {
+                                        out.push_str("drwxr-xr-x  root  wheel      0 .\n");
+                                        out.push_str("drwxr-xr-x  root  wheel      0 ..\n");
+                                    } else {
+                                        out.push_str(".  ..\n");
+                                    }
+                                }
+                                for e in entries {
+                                    if !all && e.name.starts_with('.') {
+                                        continue;
+                                    }
+                                    if long {
+                                        let kind_ch = match e.kind {
+                                            NodeKind::Directory => 'd',
+                                            NodeKind::Symlink => 'l',
+                                            NodeKind::CharDev => 'c',
+                                            NodeKind::File => '-',
+                                        };
+                                        out.push_str(&format!(
+                                            "{}{}  root  wheel  {:>6} {}\n",
+                                            kind_ch,
+                                            fmt_mode(e.mode),
+                                            e.size,
+                                            e.name
+                                        ));
+                                    } else {
+                                        let suffix = if e.kind == NodeKind::Directory { "/" } else { "" };
+                                        out.push_str(&format!("{}{}\n", e.name, suffix));
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                code = 1;
+                                err.push_str(&format!("ls: {}: {}\n", p, e));
+                            }
+                        }
+                    }
+                    Ok(st) => {
+                        if long {
+                            out.push_str(&format!("-{}  root  wheel  {:>6} {}\n", fmt_mode(st.mode), st.size, p));
+                        } else {
+                            out.push_str(&format!("{}\n", p));
+                        }
+                    }
+                    Err(e) => {
+                        code = 1;
+                        err.push_str(&format!("ls: {}: {}\n", p, e));
+                    }
+                }
+            }
+            (code, out, err, None)
+        }
+        "cat" => {
+            kernel.record_syscall(Syscall::Read);
+            if args.is_empty() {
+                return (0, stdin.to_string(), String::new(), None);
+            }
+            let mut out = String::new();
+            let mut err = String::new();
+            let mut code = 0;
+            for a in args {
+                if a == "-" {
+                    out.push_str(stdin);
+                    continue;
+                }
+                let abs = Vfs::normalize_path(&session.cwd, a);
+                match kernel.vfs.read_file(&abs) {
+                    Ok(bytes) => out.push_str(&String::from_utf8_lossy(&bytes)),
+                    Err(e) => {
+                        code = 1;
+                        err.push_str(&format!("cat: {}: {}\n", a, e));
+                    }
+                }
+            }
+            (code, out, err, None)
+        }
+        "mkdir" => {
+            kernel.record_syscall(Syscall::Mkdir);
+            let mut parents = false;
+            let mut dirs = Vec::new();
+            for a in args {
+                if a == "-p" {
+                    parents = true;
+                } else {
+                    dirs.push(a);
+                }
+            }
+            let mut err = String::new();
+            let mut code = 0;
+            for d in dirs {
+                let abs = Vfs::normalize_path(&session.cwd, d);
+                let res = if parents {
+                    kernel.vfs.mkdir_p(&abs, 0o755, ts)
+                } else {
+                    kernel.vfs.mkdir(&abs, 0o755, ts).map(|_| ())
+                };
+                if let Err(e) = res {
+                    code = 1;
+                    err.push_str(&format!("mkdir: {}: {}\n", d, e));
+                }
+            }
+            (code, String::new(), err, None)
+        }
+        "rmdir" => {
+            let mut err = String::new();
+            let mut code = 0;
+            for d in args {
+                let abs = Vfs::normalize_path(&session.cwd, d);
+                if let Err(e) = kernel.vfs.unlink(&abs, ts) {
+                    code = 1;
+                    err.push_str(&format!("rmdir: {}: {}\n", d, e));
+                }
+            }
+            (code, String::new(), err, None)
+        }
+        "rm" => {
+            kernel.record_syscall(Syscall::Unlink);
+            let mut rec = false;
+            let mut force = false;
+            let mut targets = Vec::new();
+            for a in args {
+                if a.starts_with('-') {
+                    if a.contains('r') || a.contains('R') {
+                        rec = true;
+                    }
+                    if a.contains('f') {
+                        force = true;
+                    }
+                } else {
+                    targets.push(a);
+                }
+            }
+            let mut err = String::new();
+            let mut code = 0;
+            for t in targets {
+                let abs = Vfs::normalize_path(&session.cwd, t);
+                let res = if rec {
+                    kernel.vfs.remove_recursive(&abs, ts)
+                } else {
+                    kernel.vfs.unlink(&abs, ts)
+                };
+                if let Err(e) = res {
+                    if !force {
+                        code = 1;
+                        err.push_str(&format!("rm: {}: {}\n", t, e));
+                    }
+                }
+            }
+            (code, String::new(), err, None)
+        }
+        "touch" => {
+            let mut err = String::new();
+            let mut code = 0;
+            for a in args {
+                let abs = Vfs::normalize_path(&session.cwd, a);
+                if kernel.vfs.stat(&abs).is_err() {
+                    if let Err(e) = kernel.vfs.write_file(&abs, b"", 0o644, ts) {
+                        code = 1;
+                        err.push_str(&format!("touch: {}: {}\n", a, e));
+                    }
+                }
+            }
+            (code, String::new(), err, None)
+        }
+        "cp" => {
+            if args.len() < 2 {
+                return (1, String::new(), "usage: cp source target\n".into(), None);
+            }
+            let src = Vfs::normalize_path(&session.cwd, &args[0]);
+            let dst = Vfs::normalize_path(&session.cwd, &args[1]);
+            match kernel.vfs.read_file(&src) {
+                Ok(data) => match kernel.vfs.write_file(&dst, &data, 0o644, ts) {
+                    Ok(_) => (0, String::new(), String::new(), None),
+                    Err(e) => (1, String::new(), format!("cp: {}: {}\n", args[1], e), None),
+                },
+                Err(e) => (1, String::new(), format!("cp: {}: {}\n", args[0], e), None),
+            }
+        }
+        "mv" => {
+            if args.len() < 2 {
+                return (1, String::new(), "usage: mv source target\n".into(), None);
+            }
+            let src = Vfs::normalize_path(&session.cwd, &args[0]);
+            let dst = Vfs::normalize_path(&session.cwd, &args[1]);
+            match kernel.vfs.rename(&src, &dst, ts) {
+                Ok(()) => (0, String::new(), String::new(), None),
+                Err(e) => (1, String::new(), format!("mv: {}\n", e), None),
+            }
+        }
+        "stat" => {
+            kernel.record_syscall(Syscall::Stat);
+            let mut out = String::new();
+            let mut err = String::new();
+            let mut code = 0;
+            for a in args {
+                let abs = Vfs::normalize_path(&session.cwd, a);
+                match kernel.vfs.stat(&abs) {
+                    Ok(st) => {
+                        out.push_str(&format!(
+                            "File: {}\nInode: {}  Type: {:?}  Mode: {:04o}  Size: {}  Uid: {}  Gid: {}\n",
+                            abs, st.ino, st.kind, st.mode, st.size, st.uid, st.gid
+                        ));
+                    }
+                    Err(e) => {
+                        code = 1;
+                        err.push_str(&format!("stat: {}: {}\n", a, e));
+                    }
+                }
+            }
+            (code, out, err, None)
+        }
+        "chmod" => {
+            if args.len() < 2 {
+                return (1, String::new(), "usage: chmod mode file\n".into(), None);
+            }
+            let mode = u16::from_str_radix(&args[0], 8).unwrap_or(0o644);
+            let abs = Vfs::normalize_path(&session.cwd, &args[1]);
+            match kernel.vfs.chmod(&abs, mode) {
+                Ok(()) => (0, String::new(), String::new(), None),
+                Err(e) => (1, String::new(), format!("chmod: {}\n", e), None),
+            }
+        }
+        "ln" => {
+            let filtered: Vec<&String> = args.iter().filter(|a| *a != "-s").collect();
+            if filtered.len() < 2 {
+                return (1, String::new(), "usage: ln [-s] target link_name\n".into(), None);
+            }
+            let link_path = Vfs::normalize_path(&session.cwd, filtered[1]);
+            match kernel.vfs.create_symlink(&link_path, filtered[0], ts) {
+                Ok(_) => (0, String::new(), String::new(), None),
+                Err(e) => (1, String::new(), format!("ln: {}\n", e), None),
+            }
+        }
+        "grep" => {
+            let mut ignore_case = false;
+            let mut line_num = false;
+            let mut positional = Vec::new();
+            for a in args {
+                if a.starts_with('-') {
+                    if a.contains('i') {
+                        ignore_case = true;
+                    }
+                    if a.contains('n') {
+                        line_num = true;
+                    }
+                } else {
+                    positional.push(a);
+                }
+            }
+            if positional.is_empty() {
+                return (1, String::new(), "usage: grep [-in] pattern [file]\n".into(), None);
+            }
+            let pat = positional[0];
+            let content = if let Some(file) = positional.get(1) {
+                let abs = Vfs::normalize_path(&session.cwd, file);
+                match kernel.vfs.read_file(&abs) {
+                    Ok(b) => String::from_utf8_lossy(&b).to_string(),
+                    Err(e) => return (1, String::new(), format!("grep: {}: {}\n", file, e), None),
+                }
+            } else {
+                stdin.to_string()
+            };
+            let pat_cmp = if ignore_case { pat.to_lowercase() } else { pat.to_string() };
+            let mut out = String::new();
+            let mut matched = false;
+            for (idx, line) in content.lines().enumerate() {
+                let hay = if ignore_case { line.to_lowercase() } else { line.to_string() };
+                if hay.contains(&pat_cmp) {
+                    matched = true;
+                    if line_num {
+                        out.push_str(&format!("{}:{}\n", idx + 1, line));
+                    } else {
+                        out.push_str(&format!("{}\n", line));
+                    }
+                }
+            }
+            (if matched { 0 } else { 1 }, out, String::new(), None)
+        }
+        "head" | "tail" => {
+            let mut n = 10usize;
+            let mut file = None;
+            let mut i = 0;
+            while i < args.len() {
+                if args[i] == "-n" && i + 1 < args.len() {
+                    n = args[i + 1].parse().unwrap_or(10);
+                    i += 2;
+                } else {
+                    file = Some(args[i].as_str());
+                    i += 1;
+                }
+            }
+            let content = if let Some(f) = file {
+                let abs = Vfs::normalize_path(&session.cwd, f);
+                match kernel.vfs.read_file(&abs) {
+                    Ok(b) => String::from_utf8_lossy(&b).to_string(),
+                    Err(e) => return (1, String::new(), format!("{}: {}: {}\n", cmd, f, e), None),
+                }
+            } else {
+                stdin.to_string()
+            };
+            let lines: Vec<&str> = content.lines().collect();
+            let slice = if cmd == "head" {
+                &lines[..n.min(lines.len())]
+            } else {
+                let start = lines.len().saturating_sub(n);
+                &lines[start..]
+            };
+            let mut out = slice.join("\n");
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            (0, out, String::new(), None)
+        }
+        "wc" => {
+            let content = if let Some(f) = args.first() {
+                let abs = Vfs::normalize_path(&session.cwd, f);
+                match kernel.vfs.read_file(&abs) {
+                    Ok(b) => String::from_utf8_lossy(&b).to_string(),
+                    Err(e) => return (1, String::new(), format!("wc: {}: {}\n", f, e), None),
+                }
+            } else {
+                stdin.to_string()
+            };
+            let lines = content.lines().count();
+            let words = content.split_whitespace().count();
+            let bytes = content.len();
+            (0, format!(" {:>6} {:>6} {:>6}\n", lines, words, bytes), String::new(), None)
+        }
+        "sort" => {
+            let mut lines: Vec<String> = stdin.lines().map(|s| s.to_string()).collect();
+            lines.sort();
+            let mut out = lines.join("\n");
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            (0, out, String::new(), None)
+        }
+        "uniq" => {
+            let mut out = String::new();
+            let mut prev: Option<&str> = None;
+            for line in stdin.lines() {
+                if prev != Some(line) {
+                    out.push_str(line);
+                    out.push('\n');
+                    prev = Some(line);
+                }
+            }
+            (0, out, String::new(), None)
+        }
+        "find" => {
+            let root = args
+                .first()
+                .map(|s| Vfs::normalize_path(&session.cwd, s))
+                .unwrap_or_else(|| session.cwd.clone());
+            let mut out = String::new();
+            collect_find(&kernel.vfs, &root, &mut out);
+            (0, out, String::new(), None)
+        }
+        "tree" => {
+            let root = args
+                .first()
+                .map(|s| Vfs::normalize_path(&session.cwd, s))
+                .unwrap_or_else(|| session.cwd.clone());
+            let mut out = format!("{}\n", root);
+            collect_tree(&kernel.vfs, &root, "", &mut out);
+            (0, out, String::new(), None)
+        }
+        "df" => {
+            let used_kb = kernel.vfs.total_used_bytes() / 1024;
+            let total_kb = 65536usize;
+            let avail = total_kb.saturating_sub(used_kb);
+            let out = format!(
+                "Filesystem     1K-blocks     Used    Avail Capacity  Mounted on\n\
+                 /dev/md0       {:>9} {:>8} {:>8}    {:>3}%  /\n\
+                 devfs                  1        1        0    100%  /dev\n\
+                 procfs                 4        4        0    100%  /proc\n",
+                total_kb,
+                used_kb,
+                avail,
+                (used_kb * 100 / total_kb).min(100)
+            );
+            (0, out, String::new(), None)
+        }
+        "mount" => {
+            let mut out = String::new();
+            for m in &kernel.vfs.mounts {
+                out.push_str(&format!("{} on {} ({}, {})\n", m.source, m.target, m.fs_type, m.flags));
+            }
+            (0, out, String::new(), None)
+        }
+        "uname" => {
+            let all = args.iter().any(|a| a == "-a");
+            let ostype = kernel.sysctl.get("kern.ostype").unwrap_or("THZ-BSD");
+            let host = kernel.sysctl.get("kern.hostname").unwrap_or("thz-bsd.local");
+            let rel = kernel.sysctl.get("kern.osrelease").unwrap_or("1.0-RELEASE");
+            let ver = kernel.sysctl.get("kern.version").unwrap_or("THZ-BSD 1.0");
+            let mach = kernel.sysctl.get("hw.machine").unwrap_or("wasm32");
+            let out = if all {
+                format!("{} {} {} {} {}\n", ostype, host, rel, ver, mach)
+            } else if args.iter().any(|a| a == "-r") {
+                format!("{}\n", rel)
+            } else if args.iter().any(|a| a == "-m") {
+                format!("{}\n", mach)
+            } else {
+                format!("{}\n", ostype)
+            };
+            (0, out, String::new(), None)
+        }
+        "sysctl" => {
+            kernel.record_syscall(Syscall::Sysctl);
+            if args.is_empty() || args.iter().any(|a| a == "-a") {
+                let mut out = String::new();
+                for (k, v) in kernel.sysctl.list("") {
+                    out.push_str(&format!("{}: {}\n", k, v));
+                }
+                return (0, out, String::new(), None);
+            }
+            let mut out = String::new();
+            let mut err = String::new();
+            let mut code = 0;
+            for a in args {
+                if let Some((k, v)) = a.split_once('=') {
+                    match kernel.sysctl.set(k, v) {
+                        Ok(old) => out.push_str(&format!("{}: {} -> {}\n", k, old, v)),
+                        Err(e) => {
+                            code = 1;
+                            err.push_str(&format!("sysctl: {}: {}\n", k, e));
+                        }
+                    }
+                } else {
+                    match kernel.sysctl.get(a) {
+                        Ok(v) => out.push_str(&format!("{}: {}\n", a, v)),
+                        Err(e) => {
+                            code = 1;
+                            err.push_str(&format!("sysctl: unknown oid '{}' ({})\n", a, e));
+                        }
+                    }
+                }
+            }
+            (code, out, err, None)
+        }
+        "dmesg" => {
+            let mut out = kernel.dmesg_buf.join("\n");
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            (0, out, String::new(), None)
+        }
+        "ps" => {
+            let mut out = String::from("  PID  PPID STAT   MEM_KB   TICKS TTY      COMMAND\n");
+            for p in kernel.procs.list() {
+                out.push_str(&format!(
+                    "{:>5} {:>5} {:<4} {:>8} {:>7} {:<8} {}\n",
+                    p.pid,
+                    p.ppid,
+                    p.state.code(),
+                    p.mem_kb,
+                    p.cpu_ticks,
+                    p.tty,
+                    p.command
+                ));
+            }
+            (0, out, String::new(), None)
+        }
+        "top" | "vmstat" | "free" => {
+            let mem = kernel
+                .vfs
+                .read_file("/proc/meminfo")
+                .map(|b| String::from_utf8_lossy(&b).to_string())
+                .unwrap_or_default();
+            let out = format!(
+                "Processes: {} total | Syscalls: {} | Uptime: {}s\n{}",
+                kernel.procs.count(),
+                kernel.syscalls_total,
+                kernel.uptime_secs(),
+                mem
+            );
+            (0, out, String::new(), None)
+        }
+        "kill" => {
+            kernel.record_syscall(Syscall::Kill);
+            if let Some(pid_str) = args.last() {
+                if let Ok(pid) = pid_str.parse::<u32>() {
+                    match kernel.procs.kill(pid, Signal::SIGTERM) {
+                        Ok(()) => return (0, String::new(), String::new(), None),
+                        Err(e) => return (1, String::new(), format!("kill: ({}) - {}\n", pid, e), None),
+                    }
+                }
+            }
+            (1, String::new(), "usage: kill [-9] pid\n".into(), None)
+        }
+        "uptime" => {
+            let up = kernel.uptime_secs();
+            let mins = up / 60;
+            let secs = up % 60;
+            (
+                0,
+                format!(
+                    " up {:02}:{:02}, 1 user, load averages: 0.12, 0.08, 0.05\n",
+                    mins, secs
+                ),
+                String::new(),
+                None,
+            )
+        }
+        "date" => {
+            let secs = kernel.epoch_secs();
+            (0, format!("THZ-BSD Epoch {}s (uptime {}s)\n", secs, kernel.uptime_secs()), String::new(), None)
+        }
+        "id" => (0, "uid=0(root) gid=0(wheel) groups=0(wheel),44(video)\n".into(), String::new(), None),
+        "whoami" => (0, "root\n".into(), String::new(), None),
+        "hostname" => {
+            if let Some(new_name) = args.first() {
+                let _ = kernel.sysctl.set("kern.hostname", new_name);
+                (0, String::new(), String::new(), None)
+            } else {
+                let h = kernel.sysctl.get("kern.hostname").unwrap_or("thz-bsd.local");
+                (0, format!("{}\n", h), String::new(), None)
+            }
+        }
+        "env" => {
+            let mut out = String::new();
+            for (k, v) in &session.env {
+                out.push_str(&format!("{}={}\n", k, v));
+            }
+            (0, out, String::new(), None)
+        }
+        "export" => {
+            for a in args {
+                if let Some((k, v)) = a.split_once('=') {
+                    session.env.insert(k.to_string(), v.to_string());
+                }
+            }
+            (0, String::new(), String::new(), None)
+        }
+        "unset" => {
+            for a in args {
+                session.env.remove(a);
+            }
+            (0, String::new(), String::new(), None)
+        }
+        "clear" => (0, "\x1b[2J\x1b[H".into(), String::new(), None),
+        "history" => {
+            let mut out = String::new();
+            for (i, h) in session.history.iter().enumerate() {
+                out.push_str(&format!("{:>4}  {}\n", i + 1, h));
+            }
+            (0, out, String::new(), None)
+        }
+        "man" => {
+            let topic = args.first().map(|s| s.as_str()).unwrap_or("thz-bsd");
+            match get_manpage(topic) {
+                Some(txt) => (0, txt.to_string(), String::new(), None),
+                None => (1, String::new(), format!("No manual entry for {}\n", topic), None),
+            }
+        }
+        "startx" | "startwayland" | "wayland" => {
+            if kernel.wayland_active && kernel.active_vt == 3 {
+                (
+                    0,
+                    "THZ-BSD Wayland Desktop is already running on ttyv3 (VT4).\n\
+                     Use the top bar ([THZ-BSD], [+Files], [+Edit], [+Plasma]) or desktop icons to launch apps, or press F1 for text console.\n".into(),
+                    String::new(),
+                    None,
+                )
+            } else {
+                (
+                    0,
+                    "Starting THZ-BSD Wayland Desktop on ttyv3 (VT4)...\n".into(),
+                    String::new(),
+                    Some(ShellAction::StartWayland),
+                )
+            }
+        }
+        "reboot" => (0, "Rebooting THZ-BSD...\n".into(), String::new(), Some(ShellAction::Reboot)),
+        "halt" | "poweroff" => (0, "Halting system.\n".into(), String::new(), Some(ShellAction::Halt)),
+        "thzpkg" | "pkg" => run_thzpkg(args, kernel, session),
+        "wine" => run_wine(args, kernel, session),
+        "winecfg" => {
+            let cfg = kernel
+                .vfs
+                .read_file("/home/root/.wine/wine.conf")
+                .map(|b| String::from_utf8_lossy(&b).to_string())
+                .unwrap_or_else(|_| "WINEPREFIX=/home/root/.wine (not initialized)\n".into());
+            (0, cfg, String::new(), None)
+        }
+        "thz-wm" => {
+            let arg = args.first().map(|s| s.as_str()).unwrap_or("status");
+            match arg {
+                "openbox" | "i3" | "fluxbox" => {
+                    let _ = kernel.vfs.write_file(
+                        "/etc/thz-wm.conf",
+                        format!("{}\n", arg).as_bytes(),
+                        0o644,
+                        ts,
+                    );
+                    (0, format!("Switched Wayland WM profile to '{}'\n", arg), String::new(), None)
+                }
+                _ => {
+                    let cur = kernel
+                        .vfs
+                        .read_file("/etc/thz-wm.conf")
+                        .map(|b| String::from_utf8_lossy(&b).trim().to_string())
+                        .unwrap_or_else(|_| "openbox".into());
+                    (0, format!("Active WM: {} (available: openbox, i3, fluxbox)\n", cur), String::new(), None)
+                }
+            }
+        }
+        "kbdmap" => {
+            let arg = args.first().map(|s| s.as_str()).unwrap_or("status");
+            match arg {
+                "us" | "br-abnt2" => {
+                    let _ = kernel.vfs.write_file(
+                        "/etc/kbdmap.conf",
+                        format!("{}\n", arg).as_bytes(),
+                        0o644,
+                        ts,
+                    );
+                    (0, format!("Keyboard layout set to '{}'\n", arg), String::new(), None)
+                }
+                _ => {
+                    let cur = kernel
+                        .vfs
+                        .read_file("/etc/kbdmap.conf")
+                        .map(|b| String::from_utf8_lossy(&b).trim().to_string())
+                        .unwrap_or_else(|_| "br-abnt2".into());
+                    (0, format!("Active keymap: {} (available: br-abnt2, us)\n", cur), String::new(), None)
+                }
+            }
+        }
+        "help" => {
+            let out = "THZ-BSD /bin/sh built-in & userland utilities:\n\
+                       Files:    ls cd pwd cat echo mkdir rmdir rm cp mv touch stat chmod ln find tree grep head tail wc sort uniq df mount\n\
+                       System:   uname sysctl dmesg ps top vmstat free kill uptime date id whoami hostname env export unset clear history\n\
+                       Packages: thzpkg [avail|search|install|convert|remove|list|info|verify|pack]\n\
+                       Win32:    wine [--info] <file.exe> | winecfg\n\
+                       Desktop:  thz-wm [openbox|i3|fluxbox|status] | kbdmap [br-abnt2|us] | startwayland | reboot | halt\n\
+                       Docs:     man [thz-bsd|sh|sysctl|wayland|hier|vt|loader|thzpkg|wine]\n";
+            (0, out.into(), String::new(), None)
+        }
+        _ => (127, String::new(), format!("{}: command not found\n", cmd), None),
+    }
+}
+
+fn fmt_mode(mode: u16) -> String {
+    let mut s = String::with_capacity(9);
+    for shift in [6, 3, 0] {
+        let bits = (mode >> shift) & 7;
+        s.push(if bits & 4 != 0 { 'r' } else { '-' });
+        s.push(if bits & 2 != 0 { 'w' } else { '-' });
+        s.push(if bits & 1 != 0 { 'x' } else { '-' });
+    }
+    s
+}
+
+fn run_thzpkg(
+    args: &[String],
+    kernel: &mut Kernel,
+    session: &ShellSession,
+) -> (i32, String, String, Option<ShellAction>) {
+    let ts = kernel.epoch_secs() * 1000;
+    let sub = args.first().map(|s| s.as_str()).unwrap_or("help");
+    match sub {
+        "list" | "ls" => {
+            let pkgs = thz_pkg::list_installed(&kernel.vfs);
+            if pkgs.is_empty() {
+                return (0, "No packages installed.\n".into(), String::new(), None);
+            }
+            let mut out = String::new();
+            for p in pkgs {
+                out.push_str(&format!(
+                    "{:<16} {:<10} {}\n",
+                    p.manifest.name, p.manifest.version, p.manifest.description
+                ));
+            }
+            (0, out, String::new(), None)
+        }
+        "avail" | "repo" => {
+            let avail = thz_pkg::list_available(&kernel.vfs);
+            let mut out = String::from("PACKAGE          VERSION    ARCH     DESCRIPTION\n");
+            for (_fname, m) in avail {
+                let mark = if thz_pkg::is_installed(&kernel.vfs, &m.name) {
+                    " [installed]"
+                } else {
+                    ""
+                };
+                out.push_str(&format!(
+                    "{:<16} {:<10} {:<8} {}{}\n",
+                    m.name, m.version, m.arch, m.description, mark
+                ));
+            }
+            (0, out, String::new(), None)
+        }
+        "search" => {
+            let q = args.get(1).map(|s| s.as_str()).unwrap_or("");
+            let matches = thz_pkg::search(&kernel.vfs, q);
+            let mut out = String::new();
+            for (_fname, m) in matches {
+                out.push_str(&format!(
+                    "{}-{} : {}\n",
+                    m.name, m.version, m.description
+                ));
+            }
+            (0, out, String::new(), None)
+        }
+        "info" => {
+            let Some(name) = args.get(1) else {
+                return (1, String::new(), "usage: thzpkg info <name>\n".into(), None);
+            };
+            match thz_pkg::info(&kernel.vfs, name) {
+                Ok(p) => {
+                    let mut out = format!(
+                        "Name       : {}\nVersion    : {}\nArch       : {}\nLicense    : {}\nDepends    : {}\nDesc       : {}\nFiles ({}):\n",
+                        p.manifest.name,
+                        p.manifest.version,
+                        p.manifest.arch,
+                        p.manifest.license,
+                        if p.manifest.depends.is_empty() {
+                            "none".into()
+                        } else {
+                            p.manifest.depends.join(", ")
+                        },
+                        p.manifest.description,
+                        p.files.len()
+                    );
+                    for f in &p.files {
+                        out.push_str(&format!("  {}\n", f));
+                    }
+                    (0, out, String::new(), None)
+                }
+                Err(e) => (1, String::new(), format!("thzpkg: {}\n", e), None),
+            }
+        }
+        "install" | "add" => {
+            let Some(target) = args.get(1) else {
+                return (1, String::new(), "usage: thzpkg install <name|file.thzpkg>\n".into(), None);
+            };
+            let resolved = if thz_pkg::is_pkg_filename(target) {
+                Vfs::normalize_path(&session.cwd, target)
+            } else {
+                target.clone()
+            };
+            match thz_pkg::install_from_repo(&mut kernel.vfs, &resolved, ts) {
+                Ok(installed) => {
+                    let mut out = String::new();
+                    for p in installed {
+                        out.push_str(&format!(
+                            "Installed {}-{} ({} file(s))\n",
+                            p.manifest.name,
+                            p.manifest.version,
+                            p.files.len()
+                        ));
+                    }
+                    (0, out, String::new(), None)
+                }
+                Err(e) => (1, String::new(), format!("thzpkg install: {}\n", e), None),
+            }
+        }
+        "remove" | "rm" | "delete" => {
+            let mut force = false;
+            let mut name: Option<&str> = None;
+            for a in &args[1..] {
+                if a == "--force" || a == "-f" {
+                    force = true;
+                } else {
+                    name = Some(a.as_str());
+                }
+            }
+            let Some(pkg_name) = name else {
+                return (1, String::new(), "usage: thzpkg remove <name> [--force]\n".into(), None);
+            };
+            match thz_pkg::remove(&mut kernel.vfs, pkg_name, force, ts) {
+                Ok(p) => (
+                    0,
+                    format!("Removed {}-{}\n", p.manifest.name, p.manifest.version),
+                    String::new(),
+                    None,
+                ),
+                Err(e) => (1, String::new(), format!("thzpkg remove: {}\n", e), None),
+            }
+        }
+        "verify" => {
+            let Some(target) = args.get(1) else {
+                return (1, String::new(), "usage: thzpkg verify <name|file.thzpkg>\n".into(), None);
+            };
+            if thz_pkg::is_pkg_filename(target) {
+                let abs = Vfs::normalize_path(&session.cwd, target);
+                match kernel.vfs.read_file(&abs) {
+                    Ok(bytes) => match thz_pkg::decode_any(&bytes, target) {
+                        Ok(pkg) => (
+                            0,
+                            format!("OK: {} (valid, {} file(s))\n", pkg.summary_line(), pkg.files.len()),
+                            String::new(),
+                            None,
+                        ),
+                        Err(e) => (1, String::new(), format!("thzpkg verify: {}\n", e), None),
+                    },
+                    Err(e) => (1, String::new(), format!("thzpkg verify: {}\n", e), None),
+                }
+            } else {
+                match thz_pkg::verify_installed(&kernel.vfs, target) {
+                    Ok(n) => (0, format!("OK: {} ({} file(s) intact)\n", target, n), String::new(), None),
+                    Err(e) => (1, String::new(), format!("thzpkg verify: {}\n", e), None),
+                }
+            }
+        }
+        "pack" => {
+            if args.len() < 5 {
+                return (
+                    1,
+                    String::new(),
+                    "usage: thzpkg pack <dir> <out.thzpkg> <name> <version>\n".into(),
+                    None,
+                );
+            }
+            let src_dir = Vfs::normalize_path(&session.cwd, &args[1]);
+            let out_file = Vfs::normalize_path(&session.cwd, &args[2]);
+            let manifest = thz_pkg::PkgManifest {
+                name: args[3].clone(),
+                version: args[4].clone(),
+                arch: "noarch".into(),
+                description: format!("Packed from {}", src_dir),
+                maintainer: "root@thz-bsd".into(),
+                license: "BSD-2-Clause".into(),
+                depends: Vec::new(),
+            };
+            match thz_pkg::pack_from_vfs(&kernel.vfs, &src_dir, manifest) {
+                Ok(bytes) => match kernel.vfs.write_file(&out_file, &bytes, 0o644, ts) {
+                    Ok(_) => (
+                        0,
+                        format!("Packed {} ({} bytes)\n", out_file, bytes.len()),
+                        String::new(),
+                        None,
+                    ),
+                    Err(e) => (1, String::new(), format!("thzpkg pack: {}\n", e), None),
+                },
+                Err(e) => (1, String::new(), format!("thzpkg pack: {}\n", e), None),
+            }
+        }
+        "convert" => {
+            if args.len() < 3 {
+                return (
+                    1,
+                    String::new(),
+                    "usage: thzpkg convert <in.deb|rpm|tar> <out.thzpkg>\n".into(),
+                    None,
+                );
+            }
+            let src = Vfs::normalize_path(&session.cwd, &args[1]);
+            let dst = Vfs::normalize_path(&session.cwd, &args[2]);
+            match kernel.vfs.read_file(&src) {
+                Ok(bytes) => match thz_pkg::convert_to_thzpkg(&bytes, &src) {
+                    Ok(out_bytes) => match kernel.vfs.write_file(&dst, &out_bytes, 0o644, ts) {
+                        Ok(_) => (
+                            0,
+                            format!("Converted {} -> {} ({} bytes)\n", src, dst, out_bytes.len()),
+                            String::new(),
+                            None,
+                        ),
+                        Err(e) => (1, String::new(), format!("thzpkg convert: {}\n", e), None),
+                    },
+                    Err(e) => (1, String::new(), format!("thzpkg convert: {}\n", e), None),
+                },
+                Err(e) => (1, String::new(), format!("thzpkg convert: {}\n", e), None),
+            }
+        }
+        _ => {
+            let help = "THZ-BSD Package Manager (thzpkg)\n\
+                        Commands:\n\
+                          thzpkg avail                        List packages (.thzpkg/.deb/.rpm/.tar)\n\
+                          thzpkg search <query>               Search available packages\n\
+                          thzpkg install <name|file>          Install package + dependencies\n\
+                          thzpkg convert <in> <out.thzpkg>    Convert .deb/.rpm/.tar to .thzpkg\n\
+                          thzpkg remove <name> [--force]      Remove installed package\n\
+                          thzpkg list                         List installed packages\n\
+                          thzpkg info <name>                  Show installed package details\n\
+                          thzpkg verify <name|file>           Verify archive or installed files\n\
+                          thzpkg pack <dir> <out> <n> <v>     Create .thzpkg archive from VFS dir\n";
+            (0, help.into(), String::new(), None)
+        }
+    }
+}
+
+fn run_wine(
+    args: &[String],
+    kernel: &Kernel,
+    session: &ShellSession,
+) -> (i32, String, String, Option<ShellAction>) {
+    let info_only = args.first().map(|s| s.as_str()) == Some("--info");
+    let target = if info_only { args.get(1) } else { args.first() };
+    let Some(exe) = target else {
+        return (
+            1,
+            String::new(),
+            "usage: wine [--info] <program.exe>\nTry: wine /home/root/.wine/drive_c/windows/system32/hello.exe\n".into(),
+            None,
+        );
+    };
+    let abs = Vfs::normalize_path(&session.cwd, exe);
+    match kernel.vfs.read_file(&abs) {
+        Ok(bytes) => {
+            let res = if info_only {
+                thz_win32::inspect_pe(&bytes)
+            } else {
+                thz_win32::run_pe(&abs, &bytes)
+            };
+            match res {
+                Ok(out) => (0, out, String::new(), None),
+                Err(e) => (1, String::new(), format!("wine: {}: {}\n", exe, e), None),
+            }
+        }
+        Err(e) => (1, String::new(), format!("wine: {}: {}\n", exe, e), None),
+    }
+}
+
+fn collect_find(vfs: &Vfs, path: &str, out: &mut String) {
+    out.push_str(path);
+    out.push('\n');
+    if let Ok(entries) = vfs.readdir(path) {
+        for e in entries {
+            let child = if path == "/" {
+                format!("/{}", e.name)
+            } else {
+                format!("{}/{}", path, e.name)
+            };
+            if e.kind == NodeKind::Directory {
+                collect_find(vfs, &child, out);
+            } else {
+                out.push_str(&child);
+                out.push('\n');
+            }
+        }
+    }
+}
+
+fn collect_tree(vfs: &Vfs, path: &str, prefix: &str, out: &mut String) {
+    if let Ok(entries) = vfs.readdir(path) {
+        let len = entries.len();
+        for (i, e) in entries.into_iter().enumerate() {
+            let is_last = i + 1 == len;
+            let branch = if is_last { "└── " } else { "├── " };
+            out.push_str(&format!("{}{}{}\n", prefix, branch, e.name));
+            if e.kind == NodeKind::Directory {
+                let child = if path == "/" {
+                    format!("/{}", e.name)
+                } else {
+                    format!("{}/{}", path, e.name)
+                };
+                let next_prefix = format!("{}{}", prefix, if is_last { "    " } else { "│   " });
+                collect_tree(vfs, &child, &next_prefix, out);
+            }
+        }
+    }
+}

@@ -1,0 +1,8 @@
+[package]
+name = "thz-win32"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+thz-kernel = { path = "../thz-kernel" }
