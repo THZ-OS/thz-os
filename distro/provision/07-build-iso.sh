@@ -25,7 +25,8 @@ mkdir -p "$SRC_MNT" "$STAGE_DIR"
 mount -o ro "$SRC_DEV" "$SRC_MNT"
 
 echo "=== [07-export-iso 2/5] Copying system tree to ISO staging ==="
-tar -cf - -C "$SRC_MNT" --exclude './tmp/*' --exclude './var/cache/pkg/*' --exclude './usr/obj/*' . | tar -xf - -C "$STAGE_DIR"
+tar -cf - -C "$SRC_MNT" --exclude './tmp/*' --exclude './var/cache/pkg/*' --exclude './var/cache/nuageinit/*' --exclude './usr/obj/*' . | tar -xf - -C "$STAGE_DIR"
+rm -f "$STAGE_DIR/firstboot"
 umount "$SRC_MNT"
 
 echo "=== [07-export-iso 3/5] Configuring Live CD fstab (ro root + tmpfs writable dirs) ==="

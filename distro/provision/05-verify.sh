@@ -50,6 +50,11 @@ if [ -f /usr/local/etc/X11/xorg.conf.d/10-thz-video.conf ]; then
 fi
 
 if [ "$PASS" -eq 1 ]; then
+    # Seal image before export: prevent nuageinit from re-running cached runcmd on user boot
+    rm -f /firstboot /tmp/03-core.sh /tmp/04-desktop.sh /tmp/05-verify.sh /tmp/core.txt /tmp/desktop.txt /tmp/overlay.tar
+    rm -rf /var/cache/nuageinit
+    sysrc nuageinit_enable="NO" || true
+    log "Image sealed (nuageinit disabled, /firstboot and cache cleared)."
     log "THZ_VERIFY_PASS"
 else
     log "THZ_VERIFY_FAIL"

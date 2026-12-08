@@ -28,7 +28,7 @@ if (Test-Path $RawOut) { Remove-Item -Force $RawOut }
 & $qemuImg create -f raw $RawOut $RawSize
 if ($LASTEXITCODE -ne 0) { throw "Failed to create raw output disk $RawOut" }
 
-$runCmd = "[ -w /dev/ttyu0 ] && exec >/dev/ttyu0 2>&1; mkdir -p /mnt/thzseed && (umount /dev/cd0 2>/dev/null || true) && mount -t cd9660 /dev/cd0 /mnt/thzseed && cp /mnt/thzseed/07-build-iso.sh /tmp/07-build-iso.sh && if sh /tmp/07-build-iso.sh; then echo THZ_STAGE_OK; else echo THZ_STAGE_FAIL; fi; umount /mnt/thzseed 2>/dev/null || true; sync; sync; shutdown -p now"
+$runCmd = "[ -w /dev/ttyu0 ] && exec >/dev/ttyu0 2>&1; mkdir -p /mnt/thzseed && (umount /dev/cd0 2>/dev/null || true); if mount -t cd9660 /dev/cd0 /mnt/thzseed; then cp /mnt/thzseed/07-build-iso.sh /tmp/07-build-iso.sh && if sh /tmp/07-build-iso.sh; then echo THZ_STAGE_OK; else echo THZ_STAGE_FAIL; fi; umount /mnt/thzseed 2>/dev/null || true; sync; sync; shutdown -p now; fi"
 New-SeedIso -StageName $Stage `
     -RunCmd $runCmd `
     -CopyFiles @((Join-Path $p.ProvisionDir "07-build-iso.sh")) `

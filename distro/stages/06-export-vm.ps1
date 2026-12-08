@@ -7,11 +7,11 @@ $ErrorActionPreference = "Stop"
 
 $Stage = "06-export-vm"
 $p = Initialize-DistroDirs
-$SourceQcow = Join-Path $p.BuildDir "04-desktop.qcow2"
+$SourceQcow = Join-Path $p.BuildDir "05-verify.qcow2"
 $PrimaryOut = Join-Path $p.DistDir "thz-bsd-native-amd64.qcow2"
 
 if (-not (Test-Path $SourceQcow)) {
-    throw "Missing 04-desktop.qcow2. Run stage 04-desktop first."
+    throw "Missing 05-verify.qcow2. Run stage 05-verify first."
 }
 if (Test-StageSkip -Stage $Stage -ArtifactPath $PrimaryOut -Force:$Force) { exit 0 }
 
