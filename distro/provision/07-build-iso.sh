@@ -2,6 +2,7 @@
 # Stage 07-export-iso: Build hybrid UEFI+BIOS Live ISO natively on FreeBSD using makefs
 # Expects target system disk attached as /dev/vtbd1 (or /dev/ada1) and output disk as /dev/vtbd2
 set -eu
+export PATH="/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"
 
 SRC_MNT="/mnt/thz_src"
 STAGE_DIR="/tmp/thz_iso_root"

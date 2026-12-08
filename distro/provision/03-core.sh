@@ -1,6 +1,7 @@
 #!/bin/sh
 # Stage 03-core: Base overlay, pkg bootstrap, core/forensics/Linuxulator packages, user 'thz'
 set -eu
+export PATH="/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PKG_LIST="$SCRIPT_DIR/core.txt"
@@ -26,7 +27,9 @@ else
     echo 'console="vidconsole,comconsole"' > /boot/loader.conf
 fi
 
-echo "=== [03-core 3/4] Bootstrapping pkg and installing core packages ==="
+echo "=== [03-core 3/4] Loading Linuxulator & installing core packages ==="
+kldload linux || true
+kldload linux64 || true
 ASSUME_ALWAYS_YES=yes pkg bootstrap -f || true
 pkg update -f
 
@@ -41,14 +44,12 @@ if [ -n "$PKGS" ]; then
     pkg install -y $PKGS
 fi
 
-echo "=== [03-core 4/4] Creating user 'thz' & enabling Linuxulator ==="
+echo "=== [03-core 4/4] Creating user 'thz' & bootstrapping Debian Linuxulator ==="
 if ! pw usershow thz >/dev/null 2>&1; then
     echo "thzbsd" | pw useradd thz -m -G wheel,video,operator -s /bin/sh -h 0
 fi
 echo "thzbsd" | pw usermod root -h 0
 
-kldload linux || true
-kldload linux64 || true
 /usr/local/sbin/thz-bootstrap-linux || echo "[WARN] Offline or mirror unreachable; run 'thz-bootstrap-linux' later."
 
 # Re-arm nuageinit for the next overlay stage (04-desktop)

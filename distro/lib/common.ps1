@@ -226,7 +226,7 @@ function Invoke-QemuStageVm {
     Write-StageBanner -Stage $StageName -Message "Booting QEMU VM (RAM=${MemoryMb}MB, vCPUs=$Cpus)..."
     Write-StageLog -Stage $StageName -Message "QEMU args: $($argsList -join ' ')"
 
-    & $qemu @argsList
+    & $qemu @argsList | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw "QEMU exited with code $LASTEXITCODE during stage $StageName"
     }

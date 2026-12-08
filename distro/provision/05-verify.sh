@@ -1,6 +1,7 @@
 #!/bin/sh
 # Stage 05-verify: Automated GUI & LightDM verification inside guest
 set -eu
+export PATH="/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"
 
 LOG_OUT="/tmp/thz-verify.log"
 : > "$LOG_OUT"

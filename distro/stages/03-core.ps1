@@ -23,15 +23,15 @@ New-SeedIso -StageName $Stage `
     -IncludeOverlay `
     -OutIso $SeedIso
 
-$serialLog = $null
+$serialLog = Join-Path $p.LogsDir "$Stage-serial.log"
 try {
-    $serialLog = Invoke-QemuStageVm -StageName $Stage -DiskQcow2 $OutQcow -SeedIso $SeedIso -MemoryMb $MemoryMb -Cpus $Cpus
+    Invoke-QemuStageVm -StageName $Stage -DiskQcow2 $OutQcow -SeedIso $SeedIso -MemoryMb $MemoryMb -Cpus $Cpus | Out-Null
 } catch {
     Write-StageState -Stage $Stage -Status "failed" -Artifact $OutQcow
     throw
 }
 
-if (-not $serialLog -or -not (Test-Path $serialLog) -or -not ((Get-Content -Raw -Path $serialLog) -match "THZ_STAGE_OK")) {
+if (-not (Test-Path $serialLog) -or -not ((Get-Content -Raw -Path $serialLog) -match "THZ_STAGE_OK")) {
     Write-StageState -Stage $Stage -Status "failed" -Artifact $OutQcow
     throw "Stage $Stage did not emit THZ_STAGE_OK. Inspect $serialLog for details."
 }

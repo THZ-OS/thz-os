@@ -1,6 +1,7 @@
 #!/bin/sh
 # Stage 04-desktop: Install Xorg, Wayland, LightDM, MATE, Fluxbox, LibreOffice & fonts
 set -eu
+export PATH="/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PKG_LIST="$SCRIPT_DIR/desktop.txt"
