@@ -5,6 +5,7 @@ set -eu
 ROOTFS_TAR="$1"
 RAW_IMG="$2"
 SIZE_GB="${3:-16}"
+GRUB_DEFAULT_SRC="${4:-}"
 MNT="/mnt/thz_chimera_disk"
 
 if ! command -v parted >/dev/null 2>&1 || ! command -v mkfs.fat >/dev/null 2>&1 || ! command -v mkfs.ext4 >/dev/null 2>&1; then
@@ -52,6 +53,11 @@ cat > "$MNT/etc/fstab" <<EOF
 UUID=${ROOT_UUID}  /          ext4  defaults,noatime  0 1
 UUID=${EFI_UUID}   /boot/efi  vfat  umask=0077        0 2
 EOF
+
+if [ -n "$GRUB_DEFAULT_SRC" ] && [ -f "$GRUB_DEFAULT_SRC" ]; then
+    mkdir -p "$MNT/etc/default"
+    cp "$GRUB_DEFAULT_SRC" "$MNT/etc/default/grub"
+fi
 
 echo "=== [03-disk-image 4/4] Installing GRUB2 (BIOS + UEFI) ==="
 mount --bind /dev "$MNT/dev"

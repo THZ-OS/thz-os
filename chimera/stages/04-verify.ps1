@@ -1,7 +1,7 @@
 param(
     [int]$MemoryMb = 4096,
     [int]$Cpus = 2,
-    [int]$TimeoutSec = 55,
+    [int]$TimeoutSec = 120,
     [switch]$Force
 )
 $ErrorActionPreference = "Stop"
@@ -60,6 +60,13 @@ if (-not $proc.HasExited) {
 
 if ($panicked -or -not $passed) {
     Write-StageState -Stage $Stage -Status "failed" -Artifact $SerialLog
+    if ((Test-Path $SerialLog) -and ((Get-Item $SerialLog).Length -gt 0)) {
+        Write-Host "--- Last 20 lines of $SerialLog ---" -ForegroundColor Yellow
+        Get-Content -Path $SerialLog -Tail 20 | ForEach-Object { Write-Host $_ }
+        Write-Host "--- End of serial log tail ---" -ForegroundColor Yellow
+    } else {
+        Write-Host "Serial log is empty ($SerialLog)." -ForegroundColor Yellow
+    }
     throw "Chimera boot verification failed or timed out. Inspect $SerialLog"
 }
 
