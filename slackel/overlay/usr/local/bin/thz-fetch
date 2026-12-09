@@ -1,0 +1,25 @@
+#!/bin/sh
+# THZ-OS Slackel Edition system info banner
+set -eu
+
+OS_NAME="THZ-OS Slackel Edition"
+if [ -f /etc/os-release ]; then
+    . /etc/os-release
+    OS_NAME="${PRETTY_NAME:-$OS_NAME}"
+fi
+
+KERNEL="$(uname -r)"
+ARCH="$(uname -m)"
+HOST="$(hostname 2>/dev/null || echo thz-os-slackel)"
+UPTIME="$(uptime -p 2>/dev/null || uptime)"
+MEM_INFO="$(free -m 2>/dev/null | awk '/Mem:/ {printf "%sMiB / %sMiB", $3, $2}' || echo 'N/A')"
+INIT_SYS="SysV/BSD-style (Slackware)"
+
+printf "\n  \033[1;36m%s\033[0m\n" "$OS_NAME"
+printf "  ----------------------------------------\n"
+printf "  Host:     %s\n" "$HOST"
+printf "  Kernel:   Linux %s (%s)\n" "$KERNEL" "$ARCH"
+printf "  Init:     %s\n" "$INIT_SYS"
+printf "  Desktop:  Openbox (Cyber Dark)\n"
+printf "  Memory:   %s\n" "$MEM_INFO"
+printf "  Uptime:   %s\n\n" "$UPTIME"

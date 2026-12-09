@@ -1,0 +1,14 @@
+#!/bin/sh
+# THZ-OS Slackel Openbox Cyber Dark autostart
+
+if command -v feh >/dev/null 2>&1 && [ -f /usr/local/share/backgrounds/thz-os/thz-cyber-dark.svg ]; then
+    feh --bg-scale /usr/local/share/backgrounds/thz-os/thz-cyber-dark.svg &
+elif command -v nitrogen >/dev/null 2>&1; then
+    nitrogen --restore &
+fi
+
+if command -v tint2 >/dev/null 2>&1; then
+    tint2 &
+elif command -v fbpanel >/dev/null 2>&1; then
+    fbpanel &
+fi
