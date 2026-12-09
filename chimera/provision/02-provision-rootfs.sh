@@ -48,6 +48,7 @@ chroot "$WORK_ROOT" /bin/sh -c "apk add arc-theme || true"
 echo "=== [02-rootfs 3/5] Applying THZ-OS Cyber Dark overlay ==="
 tar -xf "$OVERLAY_TAR" -C "$WORK_ROOT"
 chmod +x \
+    "$WORK_ROOT/etc/skel/.xinitrc" \
     "$WORK_ROOT/usr/local/bin/thz-fetch" \
     "$WORK_ROOT/usr/local/bin/thz-update" \
     "$WORK_ROOT/usr/local/bin/thz-installer-gui" \
@@ -68,7 +69,9 @@ chroot "$WORK_ROOT" /bin/sh -c '
     echo "thz:thzbsd" | chpasswd
     echo "root:thzbsd" | chpasswd
     cp -a /etc/skel/. /home/thz/
+    cp -a /etc/skel/.xinitrc /root/.xinitrc
     chown -R thz:thz /home/thz
+    rm -f /usr/share/wayland-sessions/plasma.desktop /usr/share/wayland-sessions/xfce-wayland.desktop
 
     for svc in dbus networkmanager chrony sshd sddm; do
         dinitctl -o enable "$svc" 2>/dev/null || true
