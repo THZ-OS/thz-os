@@ -48,6 +48,7 @@ chroot "$WORK_ROOT" /bin/sh -c "apk add arc-theme || true"
 echo "=== [02-rootfs 3/5] Applying THZ-OS Cyber Dark overlay ==="
 tar -xf "$OVERLAY_TAR" -C "$WORK_ROOT"
 chmod +x \
+    "$WORK_ROOT/etc/skel/.xinitrc" \
     "$WORK_ROOT/usr/local/bin/thz-fetch" \
     "$WORK_ROOT/usr/local/bin/thz-update" \
     "$WORK_ROOT/usr/local/bin/thz-installer-gui" \
@@ -60,15 +61,19 @@ if [ -f "$WORK_ROOT/etc/default/grub.thz" ]; then
 fi
 
 echo "=== [02-rootfs 4/5] Creating user 'thz' & enabling dinit services ==="
+THZ_PASS_HASH="$(openssl passwd -6 'thzbsd')"
+export THZ_PASS_HASH
 chroot "$WORK_ROOT" /bin/sh -c '
     set -eu
     if ! id thz >/dev/null 2>&1; then
         useradd -m -G wheel,video,audio,plugdev -s /bin/sh thz
     fi
-    echo "thz:thzbsd" | chpasswd
-    echo "root:thzbsd" | chpasswd
+    usermod -p "$THZ_PASS_HASH" thz
+    usermod -p "$THZ_PASS_HASH" root
     cp -a /etc/skel/. /home/thz/
+    cp -a /etc/skel/.xinitrc /root/.xinitrc
     chown -R thz:thz /home/thz
+    rm -f /usr/share/wayland-sessions/plasma.desktop /usr/share/wayland-sessions/xfce-wayland.desktop
 
     for svc in dbus networkmanager chrony sshd sddm; do
         dinitctl -o enable "$svc" 2>/dev/null || true
@@ -76,9 +81,14 @@ chroot "$WORK_ROOT" /bin/sh -c '
     update-initramfs -c -k all || true
     apk cache clean || true
 '
+if ! grep -q '^thz:\$6\$' "$WORK_ROOT/etc/shadow" || ! grep -q '^root:\$6\$' "$WORK_ROOT/etc/shadow"; then
+    echo "ERROR: Password hash was not written to /etc/shadow for thz/root" >&2
+    exit 1
+fi
 
 echo "=== [02-rootfs 5/5] Packing provisioned rootfs tarball ==="
 cleanup
 trap - EXIT
 tar -cpf "$OUT_TAR" -C "$WORK_ROOT" .
+rm -rf "$WORK_ROOT"
 echo "=== [02-rootfs] Complete: $OUT_TAR ==="

@@ -1,9 +1,0 @@
-#!/bin/sh
-# Lightweight background update notifier for MATE desktop
-set -u
-
-sleep 20
-UPDATES="$(pkg upgrade -n 2>/dev/null | grep -cE '^\s*(New packages|Installed packages to be UPGRADED)' || true)"
-if [ "${UPDATES:-0}" -gt 0 ] && command -v notify-send >/dev/null 2>&1; then
-    notify-send -i system-software-update "THZ-BSD Updates Available" "Run 'sudo thz-update upgrade' in Terminal to update safely (with OpenZFS snapshot)."
-fi
