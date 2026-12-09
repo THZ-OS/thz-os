@@ -4,9 +4,16 @@ set -eu
 
 ROOTFS_TAR="$1"
 OUT_ISO="$2"
-STAGE="/tmp/thz_chimera_iso"
+STAGE="/var/tmp/thz_chimera_iso"
 ROOT_TREE="$STAGE/rootfs"
 ISO_ROOT="$STAGE/iso"
+TMPDIR="$STAGE/tmp"
+export TMPDIR
+
+cleanup() {
+    rm -rf "$STAGE"
+}
+trap cleanup EXIT
 
 if ! command -v mksquashfs >/dev/null 2>&1 || ! command -v grub-mkrescue >/dev/null 2>&1 || ! command -v xorriso >/dev/null 2>&1; then
     echo "=== [06-export-iso 0/3] Installing missing WSL2 ISO tools (squashfs-tools, grub, xorriso, mtools) ==="
@@ -16,7 +23,7 @@ fi
 
 echo "=== [06-export-iso 1/3] Preparing squashfs rootfs ==="
 rm -rf "$STAGE"
-mkdir -p "$ROOT_TREE" "$ISO_ROOT/live" "$ISO_ROOT/boot/grub"
+mkdir -p "$ROOT_TREE" "$ISO_ROOT/live" "$ISO_ROOT/boot/grub" "$TMPDIR"
 tar -xpf "$ROOTFS_TAR" -C "$ROOT_TREE"
 
 mksquashfs "$ROOT_TREE" "$ISO_ROOT/live/filesystem.squashfs" -comp zstd -noappend
@@ -25,6 +32,7 @@ KERNEL="$(ls "$ROOT_TREE"/boot/vmlinuz-* 2>/dev/null | head -n 1 || true)"
 INITRD="$(ls "$ROOT_TREE"/boot/initrd.img-* "$ROOT_TREE"/boot/initramfs-* 2>/dev/null | head -n 1 || true)"
 [ -n "$KERNEL" ] && cp "$KERNEL" "$ISO_ROOT/live/vmlinuz"
 [ -n "$INITRD" ] && cp "$INITRD" "$ISO_ROOT/live/initrd.img"
+rm -rf "$ROOT_TREE"
 
 echo "=== [06-export-iso 2/3] Writing GRUB Live ISO menu ==="
 cat > "$ISO_ROOT/boot/grub/grub.cfg" <<'EOF'
@@ -43,6 +51,6 @@ menuentry "THZ-OS Chimera Edition (Safe / Verbose)" {
 EOF
 
 echo "=== [06-export-iso 3/3] Generating hybrid Live ISO ==="
-grub-mkrescue -o "$OUT_ISO" "$ISO_ROOT" -- -volid THZ_OS_CHIMERA
+grub-mkrescue -o "$OUT_ISO" -iso-level 3 -V THZ_OS_CHIMERA "$ISO_ROOT"
 rm -rf "$STAGE"
 echo "=== [06-export-iso] Complete: $OUT_ISO ==="

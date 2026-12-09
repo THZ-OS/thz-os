@@ -18,7 +18,7 @@ $OverlayTar = Join-Path $p.BuildDir "chimera-overlay.tar"
 if ($LASTEXITCODE -ne 0) { throw "Failed to pack chimera-overlay.tar" }
 
 $wslRootfs = ConvertTo-WslPath $FetchState.artifact
-$wslWork = "/tmp/thz_chimera_rootfs"
+$wslWork = "/var/tmp/thz_chimera_rootfs"
 $wslCore = ConvertTo-WslPath (Join-Path $p.PackagesDir "core.txt")
 $wslDesk = ConvertTo-WslPath (Join-Path $p.PackagesDir "desktop.txt")
 $wslOverlay = ConvertTo-WslPath $OverlayTar
