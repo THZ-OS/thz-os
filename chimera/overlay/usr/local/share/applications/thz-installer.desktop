@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Install THZ-OS
-Comment=Install THZ-OS (Chimera Linux Edition) to local disk
-Exec=/usr/local/bin/thz-installer-gui
-Icon=/usr/local/share/pixmaps/thz-os-logo.svg
-Terminal=false
-Categories=System;Settings;
