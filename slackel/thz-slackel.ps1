@@ -170,11 +170,15 @@ function Invoke-Run {
             }
             if (-not $existing) {
                 & $vboxExe createvm --name $VmName --ostype Linux_64 --register
-                & $vboxExe modifyvm $VmName --memory $MemoryMb --cpus $Cpus --vram 128 --graphicscontroller vmsvga --mouse usbtablet --nic1 nat
                 & $vboxExe storagectl $VmName --name "SATA" --add sata --controller IntelAhci
             } else {
                 & $vboxExe storageattach $VmName --storagectl "SATA" --port 0 --device 0 --medium none 2>$null | Out-Null
                 & $vboxExe closemedium disk $vdi 2>$null | Out-Null
+            }
+            & $vboxExe modifyvm $VmName --firmware efi --memory $MemoryMb --cpus $Cpus --vram 128 --graphicscontroller vboxvga --mouse usbtablet --nic1 nat
+            if ($DebugMode) {
+                $vboxSerial = Join-Path $p.LogsDir "vbox-serial.log"
+                & $vboxExe modifyvm $VmName --uart1 0x3F8 4 --uartmode1 file $vboxSerial
             }
             & $vboxExe storageattach $VmName --storagectl "SATA" --port 0 --device 0 --type hdd --medium $vdi
             & $vboxExe startvm $VmName --type $VboxType

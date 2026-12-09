@@ -1,7 +1,0 @@
-THZ-BSD 1.0-RELEASE (amd64) — FreeBSD 15.1 + Linuxulator
-
-Desktops:   MATE, Fluxbox, Labwc (Wayland + XWayland)
-Office/GUI: LibreOffice, GTK3/GTK4, Caja, Pluma, MATE Terminal
-Linux ABI:  thz-linux <cmd> (Debian glibc in /compat/debian)
-Sec/RE:     radare2, sleuthkit, nmap, tcpdump, gdb
-Ports/Pkg:  pkg (binary) + /usr/ports (source-first)

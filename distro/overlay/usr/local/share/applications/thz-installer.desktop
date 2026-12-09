@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Install THZ-BSD Native
-Comment=Install THZ-BSD Native (OpenZFS / UFS) to local disk
-Exec=/usr/local/bin/thz-installer-gui
-Icon=system-software-install
-Terminal=false
-Categories=System;Settings;
