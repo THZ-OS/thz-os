@@ -1,0 +1,8 @@
+#!/bin/sh
+# Wrapper for Slackel slapt-get update & upgrade
+set -eu
+if [ "$(id -u)" -ne 0 ]; then
+    exec sudo /usr/local/bin/thz-update "$@"
+fi
+slapt-get --update
+slapt-get --upgrade -y

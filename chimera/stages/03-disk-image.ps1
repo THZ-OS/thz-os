@@ -18,10 +18,12 @@ if (Test-StageSkip -Stage $Stage -ArtifactPath $OutQcow -Force:$Force) { exit 0 
 
 $wslTar = ConvertTo-WslPath $RootfsTar
 $wslRaw = ConvertTo-WslPath $RawImg
+$GrubDefaultSrc = Join-Path $p.OverlayDir "etc\default\grub.thz"
+$wslGrubDefault = ConvertTo-WslPath $GrubDefaultSrc
 
 Invoke-WslRootScript -StageName $Stage `
     -ScriptPath (Join-Path $p.ProvisionDir "03-build-disk.sh") `
-    -ScriptArgs @($wslTar, $wslRaw, "$SizeGb")
+    -ScriptArgs @($wslTar, $wslRaw, "$SizeGb", $wslGrubDefault)
 
 $qemuImg = Find-ChimeraTool -Name "qemu-img"
 if (Test-Path $OutQcow) { Remove-Item -Force $OutQcow }
