@@ -47,6 +47,26 @@ chroot "$WORK_ROOT" /bin/sh -c "apk add arc-theme || true"
 
 echo "=== [02-rootfs 3/5] Applying THZ-OS Cyber Dark overlay ==="
 tar -xf "$OVERLAY_TAR" -C "$WORK_ROOT"
+
+echo "=== [02-rootfs 3b/5] Stripping CR (CRLF) from overlay text files ==="
+# Checkouts Windows (autocrlf) podem deixar CRLF no overlay. O /bin/sh da
+# Chimera aborta ao falhar o "." em ~/.profile (".shrc\r: No such file"),
+# o que mata a sessao SDDM/XFCE antes do startxfce4 (tela pisca e volta
+# ao greeter, sem erro). LF e obrigatorio em todo texto do guest.
+find "$WORK_ROOT/etc/sddm.conf.d" "$WORK_ROOT/etc/skel" "$WORK_ROOT/etc/default" \
+     "$WORK_ROOT/usr/local/bin" "$WORK_ROOT/usr/local/sbin" \
+     "$WORK_ROOT/usr/local/share/applications" \
+     -type f -exec sed -i 's/\r$//' {} +
+for ovf in "$WORK_ROOT/etc/doas.conf" "$WORK_ROOT/etc/hostname" "$WORK_ROOT/etc/motd" "$WORK_ROOT/etc/os-release"; do
+    [ -f "$ovf" ] && sed -i 's/\r$//' "$ovf"
+done
+CR="$(printf '\r')"
+for critical in "$WORK_ROOT/etc/skel/.profile" "$WORK_ROOT/etc/skel/.shrc" "$WORK_ROOT/etc/sddm.conf.d/10-thz-os.conf"; do
+    if grep -q "$CR" "$critical" 2>/dev/null; then
+        echo "ERROR: CR/CRLF still present in $critical (would break the SDDM session)" >&2
+        exit 1
+    fi
+done
 chmod +x \
     "$WORK_ROOT/etc/skel/.xinitrc" \
     "$WORK_ROOT/usr/local/bin/thz-fetch" \
@@ -75,7 +95,7 @@ chroot "$WORK_ROOT" /bin/sh -c '
     chown -R thz:thz /home/thz
     rm -f /usr/share/wayland-sessions/plasma.desktop /usr/share/wayland-sessions/xfce-wayland.desktop
 
-    for svc in dbus networkmanager chrony sshd sddm; do
+    for svc in dbus elogind networkmanager chrony sshd sddm; do
         dinitctl -o enable "$svc" 2>/dev/null || true
     done
     update-initramfs -c -k all || true

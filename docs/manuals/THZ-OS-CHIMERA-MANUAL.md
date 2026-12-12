@@ -59,6 +59,18 @@ Guia completo para construir, verificar, executar e depurar o **THZ-OS** baseado
   - CLI/TUI (`dialog`): `doas thz-installer`
   - Motor compartilhado: `thz-install-core`
 
+### Troubleshooting — SDDM pisca e volta ao login (sem erro na tela)
+
+Se o autologin não entra e o login manual com `thz`/`thzbsd` só pisca a tela e volta ao greeter **sem mensagem de erro**, a sessão está morrendo ao iniciar (a autenticação passou — login no console tty funciona). Diagnóstico dentro do guest (console tty ou serial):
+
+```sh
+cat ~/.local/share/sddm/xorg-session.log   # log efetivo da sessão SDDM/X11
+ps aux | grep -E 'sddm|elogind|dbus-daemon'
+od -c ~/.profile | head                    # \r\n = CRLF (proibido no guest)
+```
+
+Causa conhecida (corrigida em 2026-12-10): arquivos do overlay com **CRLF** (checkout Windows). O `/bin/sh` da Chimera aborta ao executar `. "$HOME/.shrc"\r` dentro de `~/.profile`, matando o `Xsession` antes do `exec startxfce4`. A correção está em três camadas: `.gitattributes` forçando LF em `chimera/overlay|provision|packages`, remoção de `\r` no stage `02-rootfs` (com assert que falha o build) e `~/.profile` mínimo (só `export ENV`). O stage `04-verify` agora exige sessão XFCE real via autologin — prompt serial sozinho não aprova mais o build.
+
 ## 5. Referências
 
 - [ADR 0013 — Derivação sobre Chimera Linux](../adr/0013-chimera-linux-base-derivation.md)

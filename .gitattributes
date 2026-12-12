@@ -1,0 +1,7 @@
+# THZ-OS: arquivos entregues ao guest Linux DEVEM ter LF.
+# CRLF em chimera/overlay quebra a sessao grafica: o /bin/sh da Chimera
+# aborta ao falhar o "." (dot) em ~/.profile (".../.shrc\r: No such file"),
+# matando o Xsession antes do exec startxfce4 (flash do SDDM, sem desktop).
+chimera/overlay/** text eol=lf
+chimera/provision/** text eol=lf
+chimera/packages/** text eol=lf
