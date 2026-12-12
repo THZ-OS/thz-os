@@ -60,13 +60,15 @@ if [ -f "$WORK_ROOT/etc/default/grub.thz" ]; then
 fi
 
 echo "=== [02-rootfs 4/5] Creating user 'thz' & enabling dinit services ==="
+THZ_PASS_HASH="$(openssl passwd -6 'thzbsd')"
+export THZ_PASS_HASH
 chroot "$WORK_ROOT" /bin/sh -c '
     set -eu
     if ! id thz >/dev/null 2>&1; then
         useradd -m -G wheel,video,audio,plugdev -s /bin/sh thz
     fi
-    echo "thz:thzbsd" | chpasswd
-    echo "root:thzbsd" | chpasswd
+    usermod -p "$THZ_PASS_HASH" thz
+    usermod -p "$THZ_PASS_HASH" root
     cp -a /etc/skel/. /home/thz/
     chown -R thz:thz /home/thz
 
@@ -76,6 +78,10 @@ chroot "$WORK_ROOT" /bin/sh -c '
     update-initramfs -c -k all || true
     apk cache clean || true
 '
+if ! grep -q '^thz:\$6\$' "$WORK_ROOT/etc/shadow" || ! grep -q '^root:\$6\$' "$WORK_ROOT/etc/shadow"; then
+    echo "ERROR: Password hash was not written to /etc/shadow for thz/root" >&2
+    exit 1
+fi
 
 echo "=== [02-rootfs 5/5] Packing provisioned rootfs tarball ==="
 cleanup
