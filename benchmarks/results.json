@@ -1,0 +1,143 @@
+﻿{
+    "generatedAt":  "2026-12-09T14:07:35.1354147-03:00",
+    "vmProfile":  {
+                      "cpus":  2,
+                      "accel":  "tcg",
+                      "memoryMb":  4096,
+                      "timeoutSec":  90
+                  },
+    "editions":  [
+                     {
+                         "id":  "freebsd-15.1",
+                         "name":  "THZ-BSD FreeBSD 15.1 Native",
+                         "sizes":  {
+                                       "qcow2Mb":  null,
+                                       "buildQcowMb":  null,
+                                       "vdiMb":  null,
+                                       "vmdkMb":  null,
+                                       "vhdxMb":  null,
+                                       "liveIsoMb":  null
+                                   },
+                         "stages":  {
+                                        "01-fetch":  {
+                                                         "timestamp":  "2026-12-06T18:25:50.0504759-03:00",
+                                                         "status":  "completed"
+                                                     },
+                                        "03-core":  {
+                                                        "timestamp":  "2026-12-08T17:04:57.4532184-03:00",
+                                                        "status":  "completed"
+                                                    },
+                                        "06-export-vm":  {
+                                                             "timestamp":  "2026-12-08T19:42:22.1243367-03:00",
+                                                             "status":  "completed"
+                                                         },
+                                        "07-export-iso":  {
+                                                              "timestamp":  "2026-12-08T19:51:26.1657842-03:00",
+                                                              "status":  "failed"
+                                                          },
+                                        "02-base":  {
+                                                        "timestamp":  "2026-12-06T18:29:14.0758914-03:00",
+                                                        "status":  "completed"
+                                                    },
+                                        "04-desktop":  {
+                                                           "timestamp":  "2026-12-08T19:01:28.2921191-03:00",
+                                                           "status":  "completed"
+                                                       },
+                                        "05-verify":  {
+                                                          "timestamp":  "2026-12-08T19:23:18.6613265-03:00",
+                                                          "status":  "completed"
+                                                      }
+                                    },
+                         "boot":  {
+                                      "status":  "not_available",
+                                      "reason":  "QCOW2 not built locally"
+                                  }
+                     },
+                     {
+                         "id":  "chimera-linux",
+                         "name":  "THZ-OS Chimera Edition",
+                         "sizes":  {
+                                       "qcow2Mb":  5314.4,
+                                       "buildQcowMb":  8425.3,
+                                       "vdiMb":  8476.1,
+                                       "vmdkMb":  5204.2,
+                                       "vhdxMb":  8952,
+                                       "liveIsoMb":  5019.5
+                                   },
+                         "stages":  {
+                                        "01-fetch":  {
+                                                         "timestamp":  "2026-12-08T19:48:28.1480264-03:00",
+                                                         "status":  "completed"
+                                                     },
+                                        "03-disk-image":  {
+                                                              "timestamp":  "2026-12-08T23:39:26.0758975-03:00",
+                                                              "status":  "completed"
+                                                          },
+                                        "05-export-vm":  {
+                                                             "timestamp":  "2026-12-08T23:49:00.3289818-03:00",
+                                                             "status":  "completed"
+                                                         },
+                                        "02-rootfs":  {
+                                                          "timestamp":  "2026-12-08T20:32:07.0125715-03:00",
+                                                          "status":  "completed"
+                                                      },
+                                        "06-export-iso":  {
+                                                              "timestamp":  "2026-12-09T00:18:24.7832190-03:00",
+                                                              "status":  "completed"
+                                                          },
+                                        "04-verify":  {
+                                                          "timestamp":  "2026-12-08T23:39:57.8936005-03:00",
+                                                          "status":  "completed"
+                                                      }
+                                    },
+                         "boot":  {
+                                      "status":  "passed",
+                                      "bootToPromptSec":  24.19,
+                                      "log":  "D:\\Projetos\\THZ-TinyOS\\benchmarks\\tmp\\chimera-linux-bench-serial.log"
+                                  }
+                     },
+                     {
+                         "id":  "slackel-openbox",
+                         "name":  "THZ-OS Slackel Edition (Openbox)",
+                         "sizes":  {
+                                       "qcow2Mb":  5131.8,
+                                       "buildQcowMb":  14915.6,
+                                       "vdiMb":  15071.1,
+                                       "vmdkMb":  4842.8,
+                                       "vhdxMb":  15368,
+                                       "liveIsoMb":  4114.1
+                                   },
+                         "stages":  {
+                                        "01-fetch":  {
+                                                         "timestamp":  "2026-12-09T13:00:17.8443858-03:00",
+                                                         "status":  "completed"
+                                                     },
+                                        "03-disk-image":  {
+                                                              "timestamp":  "2026-12-09T13:40:13.4065647-03:00",
+                                                              "status":  "completed"
+                                                          },
+                                        "05-export-vm":  {
+                                                             "timestamp":  "2026-12-09T13:56:50.0580527-03:00",
+                                                             "status":  "completed"
+                                                         },
+                                        "02-rootfs":  {
+                                                          "timestamp":  "2026-12-09T13:16:02.4542893-03:00",
+                                                          "status":  "completed"
+                                                      },
+                                        "06-export-iso":  {
+                                                              "timestamp":  "2026-12-09T14:07:05.7728481-03:00",
+                                                              "status":  "completed"
+                                                          },
+                                        "04-verify":  {
+                                                          "timestamp":  "2026-12-09T13:40:45.8330192-03:00",
+                                                          "status":  "completed"
+                                                      }
+                                    },
+                         "boot":  {
+                                      "status":  "passed",
+                                      "bootToPromptSec":  28.24,
+                                      "log":  "D:\\Projetos\\THZ-TinyOS\\benchmarks\\tmp\\slackel-openbox-bench-serial.log"
+                                  }
+                     }
+                 ]
+}

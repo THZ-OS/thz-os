@@ -1,0 +1,8 @@
+NAME="THZ-OS Slackel Edition"
+PRETTY_NAME="THZ-OS Slackel Edition (Openbox Cyber Dark)"
+ID=thz-os-slackel
+ID_LIKE="slackel slackware"
+VERSION_ID="0.1.0-alpha"
+HOME_URL="https://github.com/THZ-OS/thz-os"
+SUPPORT_URL="https://github.com/THZ-OS/thz-os/issues"
+BUG_REPORT_URL="https://github.com/THZ-OS/thz-os/issues"

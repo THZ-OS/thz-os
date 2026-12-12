@@ -9,6 +9,7 @@ Sistema operacional desktop e workstation que une **Kernel Linux (`linux-lts`) +
 ## Ecossistema `THZ-OS`
 
 - **Edição Principal — Chimera Linux Base (`chimera/`):** Kernel Linux + Userland FreeBSD, `dinit`, `apk` v3, SDDM + XFCE4 Cyber Dark, `thz-fetch`, `thz-update` e instalador embutido GUI/CLI ([Manual Chimera](docs/manuals/THZ-OS-CHIMERA-MANUAL.md)).
+- **Edição Secundária — Slackel Openbox (`slackel/`):** Slackware Current + `glibc`, SysV/BSD-style init, `slapt-get` + Openbox Cyber Dark ([Manual Slackel](docs/manuals/THZ-OS-SLACKEL-MANUAL.md)).
 - **Linha FreeBSD 15.1 Native (`distro/`):** Edição baseada em FreeBSD 15.1-RELEASE + Linuxulator (`v0.1.0-alpha`, [Manual FreeBSD Native](docs/manuals/THZ-BSD-DISTRO-MANUAL.md)).
 - **Micro-OS WebAssembly & Bare-Metal UEFI:** [`THZ-OS/thz-wasm`](https://github.com/THZ-OS/thz-wasm) (branch `WASM-Main`, também preservada em `THZ-OS/thz-os`).
 - **Ports & Mirror `pkg(8)`:** [`THZ-OS/thz-bsd-ports`](https://github.com/THZ-OS/thz-bsd-ports).
@@ -30,6 +31,7 @@ Sistema operacional desktop e workstation que une **Kernel Linux (`linux-lts`) +
 
 ## Documentação
 
-- **Decisões Arquiteturais (ADRs):** [`docs/adr/`](docs/adr/) (destaque para [ADR 0013 — Chimera Linux](docs/adr/0013-chimera-linux-base-derivation.md))
+- **Decisões Arquiteturais (ADRs):** [`docs/adr/`](docs/adr/) (destaque para [ADR 0013 — Chimera Linux](docs/adr/0013-chimera-linux-base-derivation.md) e [ADR 0014 — Slackel & Comparativo Nativo](docs/adr/0014-slackel-edition-and-native-comparison.md))
+- **Comparativo Empírico (FreeBSD vs Chimera vs Slackel):** [`NATIVE-EDITIONS-BENCHMARK.md`](docs/comparisons/NATIVE-EDITIONS-BENCHMARK.md)
 - **Marcos Cronológicos:** [`docs/milestones/`](docs/milestones/)
-- **Manuais:** [`THZ-OS-CHIMERA-MANUAL.md`](docs/manuals/THZ-OS-CHIMERA-MANUAL.md) | [`THZ-BSD-DISTRO-MANUAL.md`](docs/manuals/THZ-BSD-DISTRO-MANUAL.md)
+- **Manuais:** [`THZ-OS-CHIMERA-MANUAL.md`](docs/manuals/THZ-OS-CHIMERA-MANUAL.md) | [`THZ-OS-SLACKEL-MANUAL.md`](docs/manuals/THZ-OS-SLACKEL-MANUAL.md) | [`THZ-BSD-DISTRO-MANUAL.md`](docs/manuals/THZ-BSD-DISTRO-MANUAL.md)
