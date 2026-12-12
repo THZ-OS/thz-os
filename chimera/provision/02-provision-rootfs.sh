@@ -81,4 +81,5 @@ echo "=== [02-rootfs 5/5] Packing provisioned rootfs tarball ==="
 cleanup
 trap - EXIT
 tar -cpf "$OUT_TAR" -C "$WORK_ROOT" .
+rm -rf "$WORK_ROOT"
 echo "=== [02-rootfs] Complete: $OUT_TAR ==="
